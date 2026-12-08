@@ -136,6 +136,21 @@ function toggleDark() {
 
 document.documentElement.setAttribute("data-bs-theme", savedTheme());
 
+// A test copy on demo data (DEMO_MODE, the teste/ launchers): a banner on every page saying the
+// prices are a snapshot and how to log in as a made-up user
+async function showDemoBanner() {
+    let demo = null;
+    try { demo = await fetch("/api/demo").then(r => r.json()); } catch (e) { return; }
+    if (!demo?.demo) return;
+    const date = demo.collected_at ? new Date(demo.collected_at).toLocaleDateString(LOCALE) : "?";
+    const banner = document.createElement("div");
+    banner.className = "alert alert-info rounded-0 border-0 mb-0 py-2 px-3 small text-center";
+    banner.setAttribute("role", "note");
+    banner.innerHTML = t("demo_banner", { date: esc(date) });
+    document.body.prepend(banner);
+}
+
+document.addEventListener("DOMContentLoaded", showDemoBanner);
 // Every theme button (the header's, the account menu's on a phone): one listener, no onclick="…" (the CSP)
 document.addEventListener("click", event => {
     if (event.target.closest("[data-toggle-dark]")) toggleDark();

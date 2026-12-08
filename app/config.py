@@ -43,6 +43,9 @@ COOKIE_SECURE = os.environ.get("COOKIE_SECURE") == "1"
 # -Proto, so the login lockout counts each visitor's address, not the proxy's. Never set it when
 # the site is reachable without the proxy: anyone could then pick the address they appear from.
 BEHIND_PROXY = os.environ.get("BEHIND_PROXY") == "1"
+# A test copy on demo data (the teste/ launchers): its prices are a snapshot, never scraped
+# again, so the pages say so and stores aren't flagged as out of date
+DEMO_MODE = os.environ.get("DEMO_MODE") == "1"
 
 # The site's own address, for links in e-mails (never taken from the request: its Host header
 # could point a password-reset link at another site)
