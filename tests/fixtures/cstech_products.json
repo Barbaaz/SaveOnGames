@@ -1,0 +1,108 @@
+{
+ "_note": "Made by hand in Shopify's /products.json format (scrapers/base/shopify.py): only what the parser reads. When the store changes its data, change this to match.",
+ "products": [
+  {
+   "title": "Dune: Awakening Day One Edition PS5",
+   "handle": "dune-awakening-day-one-edition-ps5",
+   "product_type": "Jogos PS5",
+   "tags": [
+    "Jogos PS5",
+    "order"
+   ],
+   "images": [
+    {
+     "src": "https://cdn.shopify.com/s/files/1/dune.png"
+    }
+   ],
+   "variants": [
+    {
+     "title": "Default Title",
+     "price": "44.89",
+     "compare_at_price": "49.99",
+     "available": true
+    }
+   ]
+  },
+  {
+   "title": "Silent Hill: Townfall Day One Edition Steelbook PS5",
+   "handle": "sillent-hill",
+   "product_type": "Jogos PS5",
+   "tags": [
+    "Jogos PS5"
+   ],
+   "images": [
+    {
+     "src": "https://cdn.shopify.com/s/files/1/silent-hill.png"
+    }
+   ],
+   "variants": [
+    {
+     "title": "Default Title",
+     "price": "64.99",
+     "compare_at_price": "69.99",
+     "available": false
+    }
+   ]
+  },
+  {
+   "title": "Yakuza Series 20th Anniversary Edition PC",
+   "handle": "yakuza-series-20th-anniversary-edition-pc",
+   "product_type": "Jogos PC",
+   "tags": [
+    "Jogos PC",
+    "sameday"
+   ],
+   "images": [
+    {
+     "src": "https://cdn.shopify.com/s/files/1/yakuza.jpg"
+    }
+   ],
+   "variants": [
+    {
+     "title": "UK",
+     "price": "69.99",
+     "compare_at_price": "79.99",
+     "available": true
+    },
+    {
+     "title": "ES/IT",
+     "price": "69.99",
+     "compare_at_price": "79.99",
+     "available": false
+    },
+    {
+     "title": "FR",
+     "price": "69.99",
+     "compare_at_price": "79.99",
+     "available": false
+    }
+   ]
+  },
+  {
+   "title": "Bolsa Jurassic World Debossed para Nintendo Switch e Switch 2",
+   "handle": "bolsa-jurassic-world-debossed-para-nintendo-switch-e-switch-2",
+   "product_type": "Nintendo",
+   "tags": [
+    "Acessórios Nintendo",
+    "Acessórios Nintendo 2",
+    "Bolsas",
+    "Nintendo",
+    "Nintendo 2",
+    "order"
+   ],
+   "images": [
+    {
+     "src": "https://cdn.shopify.com/s/files/1/bolsa.jpg"
+    }
+   ],
+   "variants": [
+    {
+     "title": "Default Title",
+     "price": "19.99",
+     "compare_at_price": "19.99",
+     "available": true
+    }
+   ]
+  }
+ ]
+}

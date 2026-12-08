@@ -1,0 +1,81 @@
+# Python
+
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual Environment (IMPORTANTE)
+
+venv/
+.venv/
+env/
+ENV/
+
+# Environment variables
+
+.env
+.env.*
+!.env.example
+
+# Flask
+
+instance/
+.webassets-cache
+
+
+# Logs
+
+*.log
+
+# Databases (caso uses localmente)
+
+*.sqlite3
+*.db
+
+# IDEs / Editors
+
+.vscode/
+.idea/
+
+
+# OS files
+
+.DS_Store
+Thumbs.db
+
+# Build / Distribution
+
+build/
+dist/
+*.egg-info/
+
+# Testing / Coverage
+
+htmlcov/
+.coverage
+.pytest_cache/
+
+# Requests / scraping temp files
+
+*.cache
+*.tmp
+*.bak
+
+# Jupyter
+
+.ipynb_checkpoints
+# Scraper logs (rotated daily)
+logs/
+
+# Demo data (stores' descriptions, IGDB texts: not ours to publish; share the file privately)
+database/demo/
+
+# Notes for Claude Code sessions (local only)
+CLAUDE.md
+
+# Database backups (docker-compose.production.yml): real users' data
+backups/
+*.dump
+
+# Code reviews (local only: open security findings shouldn't be public before they're fixed)
+Reviews/

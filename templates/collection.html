@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="pt" data-bs-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>SaveOnGames</title>
+    <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+    <!-- installable on a phone (static/manifest.webmanifest, static/sw.js) -->
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+    <meta name="theme-color" content="#2346d0">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-9ndCyUaIbzAi2FUVXJi0CjmCapSmO7SnpJef0486qhLnuZ2cdeRhO02iuK6FUUVM" crossorigin="anonymous">
+    <link href="/static/common.css" rel="stylesheet">
+    <script src="/static/common.js"></script>
+    <script src="/static/i18n.js"></script>
+    <script src="/static/market.js"></script>
+    <script src="/static/collection_grid.js"></script>
+    <style>
+        /* the collection as a grid of covers (common.css .item-*); "Editar" opens a window over it (common.css .item-dialog) */
+        /* the statistics (collection.js renderStats; user, 2026-10-12: reworked): equal tiles, a value and
+           one line under it, a meter for a share; the statuses and platforms as part-to-whole bars */
+        .stat-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: .5rem; }
+        .settings-panel { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: .5rem; }
+        .setting-row { display: flex; align-items: flex-start; gap: .75rem; padding: .75rem .9rem; border: 1px solid var(--bs-border-color);
+                       border-radius: .75rem; background: var(--bs-body-bg); }
+        .setting-icon { font-size: 1.25rem; line-height: 1.2; color: var(--bs-primary); }
+        .setting-row .form-switch .form-check-input { width: 2.5em; height: 1.35em; margin-top: .1rem; cursor: pointer; }
+        @media (max-width: 575.98px) {      /* two a row: a last one alone takes the row */
+            .stat-row > .stat-tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
+        }
+        .stat-tile { background: var(--bs-body-bg); border: 1px solid var(--bs-border-color); border-radius: .75rem;
+                     padding: .75rem .9rem; display: flex; flex-direction: column; gap: .15rem; }
+        .stat-label { font-size: .8rem; color: var(--bs-secondary-color); }
+        .stat-value { font-size: 1.5rem; font-weight: 600; line-height: 1.2; color: var(--bs-emphasis-color); }
+        .stat-sub { font-size: .8rem; color: var(--bs-secondary-color); }
+        .stat-meter { height: .375rem; border-radius: 999px; background: var(--bs-secondary-bg); overflow: hidden; margin-top: .35rem; }
+        .stat-meter > span { display: block; height: 100%; border-radius: 999px; background: var(--brand-btn); }
+        .stack-title { font-size: .8rem; color: var(--bs-secondary-color); margin-bottom: .35rem; }
+        .stack-bar { display: flex; gap: 2px; height: .75rem; border-radius: 4px; overflow: hidden; background: var(--bs-body-bg); }
+        .stack-bar > span { min-width: 3px; }
+        .stack-legend { display: flex; flex-wrap: wrap; gap: .25rem .4rem; margin: .5rem 0 0; padding: 0; list-style: none; }
+        .stack-legend button { display: inline-flex; align-items: center; gap: .35rem; border: 0; background: none;
+                               padding: .1rem .35rem; border-radius: .4rem; font-size: .8rem; color: var(--bs-body-color); }
+        .stack-legend button:hover, .stack-legend button[aria-pressed="true"] { background: var(--bs-secondary-bg); }
+        .stack-legend .swatch { width: .65rem; height: .65rem; border-radius: 3px; flex-shrink: 0; }
+        .stack-legend .count { color: var(--bs-secondary-color); }
+        /* the edit window (collection.js ownedControls): sections of buttons */
+        .editor-section { margin-top: 1rem; }
+        /* The DLC checklist (collection.js loadDlc): a long list scrolls on its own */
+        .dlc-list { max-height: 16rem; overflow-y: auto; border: 1px solid var(--bs-border-color); border-radius: .5rem; }
+        .dlc-row { display: flex; align-items: center; gap: .6rem; padding: .4rem .6rem; cursor: pointer; font-size: .9rem; }
+        .dlc-row + .dlc-row { border-top: 1px solid var(--bs-border-color); }
+        .dlc-row img, .dlc-cover-none { width: 30px; aspect-ratio: 3 / 4; object-fit: cover; border-radius: .2rem; flex: none;
+                                        background: var(--bs-secondary-bg); }
+        .dlc-row .flex-none { flex: none; margin-top: 0; }
+        .dlc-row .min-w-0 { min-width: 0; }
+        .editor-title { font-size: .75rem; font-weight: 600; text-transform: uppercase; letter-spacing: .03em;
+                        color: var(--bs-secondary-color); margin-bottom: .35rem; }
+        .choice-group { display: flex; flex-wrap: wrap; gap: .35rem; }
+        .choice { border: 1px solid var(--bs-border-color); border-radius: 999px; padding: .25rem .7rem; font-size: .875rem;
+                  min-width: 2.25rem; }
+        :where(.choice) { background: var(--bs-body-bg); color: var(--bs-body-color); }   /* a pressed one's colour wins */
+        .choice:hover:not(:disabled):not([aria-pressed="true"]) { background: var(--bs-secondary-bg); }
+        .choice[aria-pressed="true"] { border-color: transparent; font-weight: 600; }
+        .choice.choice-on { background: var(--bs-emphasis-color); color: var(--bs-body-bg); }
+        .choice:disabled { opacity: .5; }
+        .choice:focus-visible { outline: 2px solid var(--bs-primary); outline-offset: 2px; }
+    </style>
+</head>
+<body class="bg-body-tertiary" data-kind="{{ kind }}">
+
+{% include "_header.html" %}
+
+<div class="container pb-4" style="max-width: 1320px;">
+
+    <h1 class="h3 mb-3" data-i18n="{{ 'wishlist_title' if kind == 'wishlist' else 'collection_title' }}"></h1>
+    <!-- Who sees the collection, and the wishlist e-mails (user, 2026-10-12: reworked): one row each, what it
+         means in a line, the switch on the right; a public collection's page and its link (collection.js renderSharing) -->
+    <div class="settings-panel mb-3">
+        <!-- the collection: who sees it; the wishlist: its e-mails -->
+        <div class="setting-row{{ ' d-none' if kind == 'wishlist' }}">
+            <span id="public-icon" class="setting-icon" aria-hidden="true"></span>
+            <div class="flex-grow-1 min-w-0">
+                <label class="fw-semibold small d-block" for="public-switch" id="public-title"></label>
+                <div id="public-text" class="small text-body-secondary"></div>
+                <div id="public-actions" class="small d-flex flex-wrap gap-2 mt-1 d-none">
+                    <a id="public-page"></a>
+                    <button type="button" id="public-copy" class="btn btn-link btn-sm p-0 align-baseline" data-i18n="collection_copy_link"></button>
+                </div>
+            </div>
+            <div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" role="switch" id="public-switch"
+                 aria-describedby="public-text"></div>
+        </div>
+        <div class="setting-row{{ ' d-none' if kind == 'owned' }}">
+            <span id="alerts-icon" class="setting-icon" aria-hidden="true"></span>
+            <div class="flex-grow-1 min-w-0">
+                <label class="fw-semibold small d-block" for="alerts-switch" data-i18n="collection_alerts_title"></label>
+                <div id="alerts-hint" class="small text-body-secondary" data-i18n="collection_wish_alerts_hint"></div>
+            </div>
+            <div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" role="switch" id="alerts-switch"
+                 aria-describedby="alerts-hint"></div>
+        </div>
+    </div>
+
+    <div id="loading" class="text-center my-5"><div class="spinner-border text-primary"></div></div>
+    <div id="message" class="alert d-none py-2 small" role="alert"></div>
+
+    <div id="content" class="d-none">
+        <!-- Statistics -->
+        <div id="stats" class="mb-4"></div>
+
+        <!-- The button that opens "add a game" (user, 2026-10-11: a button, not a panel above the grid) -->
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+            <div class="d-flex flex-wrap gap-2 ms-auto">
+                <button type="button" id="open-add" class="btn btn-sm btn-primary" aria-haspopup="dialog"></button>
+            </div>
+        </div>
+        <!-- the name and the order above the grid; the checkbox filters in a sidebar (collection_grid.js;
+             user, 2026-10-12), opened by "Filtros" below large screens -->
+        <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+            <button type="button" id="filters-toggle" class="btn btn-sm btn-secondary d-lg-none" aria-expanded="false"
+                    aria-controls="filters"></button>
+            <input id="filter-text" type="search" class="form-control form-control-sm w-auto"
+                   data-i18n-placeholder="collection_filter" data-i18n-aria-label="collection_filter">
+            <select id="sort" class="form-select form-select-sm w-auto" data-i18n-aria-label="collection_sort"></select>
+        </div>
+        <div class="row g-3">
+            <aside class="col-lg-3 col-xl-2">
+                <div id="filters" class="filter-sidebar" role="group" data-i18n-aria-label="filters"></div>
+            </aside>
+            <div class="col-lg-9 col-xl-10">
+                <div id="items" class="row row-cols-2 row-cols-md-3 row-cols-xl-4 g-3"></div>
+                <p id="empty" class="text-body-secondary d-none"></p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Add a game to the open tab (owned / wishlist): the catalogue's, or IGDB's for a game we don't have -->
+<dialog id="add-dialog" class="item-dialog" aria-labelledby="add-game-title">
+    <div class="d-flex align-items-start gap-2 mb-2">
+        <h2 id="add-game-title" class="h5 mb-0 flex-grow-1"></h2>
+        <button type="button" class="btn-close" data-close data-i18n-aria-label="collection_edit_done"></button>
+    </div>
+    <!-- 1. the game; 2. which edition (collection.js chooseEdition) -->
+    <div id="add-step-game">
+        <input id="add-search" class="form-control form-control-sm" autocomplete="off"
+               data-i18n-placeholder="sell_game_search" data-i18n-aria-label="sell_game_search">
+        <div id="add-results" class="list-group mt-1"></div>
+        <button type="button" id="add-igdb" class="btn btn-sm btn-secondary mt-2 d-none" data-i18n="sell_search_igdb"></button>
+        <div id="add-igdb-results" class="list-group mt-1"></div>
+    </div>
+    <form id="add-step-edition" class="d-none" novalidate></form>
+</dialog>
+
+<!-- An owned game's details, edited over the grid (collection.js openEditor) -->
+<dialog id="item-dialog" class="item-dialog" aria-labelledby="item-dialog-title">
+    <div id="item-dialog-body"></div>
+</dialog>
+
+{% include "_footer.html" %}
+<script src="/static/pages/collection.js"></script>
+</body>
+</html>
