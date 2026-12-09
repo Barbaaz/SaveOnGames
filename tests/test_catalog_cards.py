@@ -69,3 +69,33 @@ def test_a_game_named_differently_on_another_platform_joins_its_card(catalogue, 
     assert page["total"] == 2
     shared = {g["name"]: g for g in page["groups"]}["Shared Game"]
     assert sorted(a["name"] for a in shared["alternatives"]) == ["Shared Game", "Solo Game"]
+
+
+def test_consoles_on_other_platforms_never_share_a_card(app_on_test_db):
+    """A console's key leaves its platform out: a Switch 2 and a PS5 "Edição Standard" are both
+    console:standard, and their card showed the PS5 chip on a Nintendo (user, 2026-12-09). The
+    platform is part of the product: every list keeps them apart."""
+    common.clear_cache()
+    c = app_on_test_db.conn.cursor()
+    for platform, price in (("PS5", 549.99), ("Switch2", 469.99)):
+        platform_id = c.execute("SELECT id FROM platforms WHERE code = ?", platform).fetchone()[0]
+        game_id = c.execute("INSERT INTO games (platform_id, title, normalized_title, kind) "
+                            "VALUES (?, ?, 'console:standard', 'console') RETURNING id",
+                            platform_id, f"Consola {platform}").fetchone()[0]
+        edition_id = c.execute("INSERT INTO game_editions (game_id, edition_key, name) VALUES (?, '', 'Standard') "
+                               "RETURNING id", game_id).fetchone()[0]
+        sp_id = c.execute(
+            "INSERT INTO store_products (store_id, game_id, edition_id, platform_id, url, external_name, kind) "
+            "SELECT id, ?, ?, ?, ?, ?, 'console' FROM stores WHERE slug = 'mega-mania' RETURNING id",
+            game_id, edition_id, platform_id, f"https://example.test/console/{platform}", f"Consola {platform}").fetchone()[0]
+        c.execute("INSERT INTO price_snapshots (store_product_id, price, in_stock) VALUES (?, ?, true)", sp_id, price)
+    try:
+        page = game_service.catalog(kind="hardware")
+        assert page["total"] == 2
+        assert sorted(g["console"] for g in page["groups"]) == ["PS5", "Switch2"]
+        assert all(g["alternatives"] == [] for g in page["groups"])
+        assert [g["platforms"] for g in game_service.suggest("consola")] in ([["PS5"], ["Switch2"]], [["Switch2"], ["PS5"]], [])
+    finally:
+        for table in ("price_snapshots", "store_products", "game_editions", "games"):
+            c.execute(f"DELETE FROM {table}")
+        common.clear_cache()

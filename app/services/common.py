@@ -31,8 +31,10 @@ LATEST_PRICE = """
 """
 
 # One front-page card per game across platforms, also when the stores name it differently on one
-# (games.card_key, pipeline/card_keys.py)
-CARD_KEY = "COALESCE(g.card_key, g.normalized_title)"
+# (games.card_key, pipeline/card_keys.py). Hardware never: its key leaves the platform out
+# ("console:standard" is a Switch 2 and a PS5), and the platform is the product (user, 2026-12-09)
+CARD_KEY = ("CASE WHEN g.kind = 'game' THEN COALESCE(g.card_key, g.normalized_title) "
+            "ELSE g.normalized_title || '@' || g.platform_id END")
 
 # What card_group() needs, from game_editions e JOIN games g JOIN platforms p
 EDITION_CARD_COLUMNS = f"""
