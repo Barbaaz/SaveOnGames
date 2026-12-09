@@ -13,7 +13,9 @@ discounts stay recent. --replace never runs over users' listings, collections or
 import argparse
 import logging
 import random
+import re
 import sys
+from datetime import date, timedelta
 from urllib.parse import quote
 
 from core.editions import key_of_edition_name, parse_title
@@ -83,9 +85,12 @@ def load_sample(replace=False, if_empty=False):
                                     "the sample won't delete them")
             _delete_catalogue(c)
         rng = random.Random(SEED)
-        _add_stores(c)
+        now = c.execute("SELECT utcnow()").fetchone()[0]      # one clock for every date: the database's
+        stores = _add_stores(c)
         games = _add_games(c, rng)
-    log.info("Sample data loaded: %d stores, %d games and consoles", len(STORES), len(games))
+        offers = _add_offers(c, rng, stores, games, now)
+        _add_runs(c, stores, offers, now)
+    log.info("Sample data loaded: %d stores, %d games and consoles, %d offers", len(STORES), len(games), len(offers))
     return True
 
 
@@ -97,12 +102,17 @@ def _delete_catalogue(c):
 
 
 def _add_stores(c):
-    """The sample stores, and only they active: a sample database never reads a real store."""
+    """{slug: id} of the sample stores, and only they active: a sample database never reads a real store."""
     for slug, name in STORES:
         c.execute("INSERT INTO stores (slug, name, base_url, is_active) VALUES (?, ?, ?, true) "
                   "ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name, base_url = EXCLUDED.base_url",
-                  slug, name, f"https://{slug.replace('_', '-')}.example")
+                  slug, name, _base_url(slug))
     c.execute("UPDATE stores SET is_active = (slug LIKE 'sample\\_%')")
+    return dict(c.execute("SELECT slug, id FROM stores WHERE slug LIKE 'sample\\_%'").fetchall())
+
+
+def _base_url(slug):
+    return f"https://{slug.replace('_', '-')}.example"
 
 
 def _add_games(c, rng):
@@ -161,6 +171,105 @@ def _game_info(rng):
         "ttb": (hours * 3600 * 2 // 3, hours * 3600, hours * 3600 * 2, rng.randint(5, 80)),
         "hypes": rng.choice((None, None, rng.randint(5, 400))),
     }
+
+
+# How an offer's price and stock moved over the HISTORY_DAYS, so every kind of price shows:
+# a real discount (lower than the 30 days before it), a price the store crosses out without a drop,
+# back in stock lately, sold out, a rise; the rest stay put
+PATTERNS = ["real_drop"] * 8 + ["claimed"] * 5 + ["restocked"] * 3 + ["sold_out"] * 6 + ["price_up"] * 4
+BASE_PRICES = (19.99, 24.99, 29.99, 39.99, 49.99, 59.99, 69.99)
+
+
+def _add_offers(c, rng, stores, games, now):
+    """
+    The stores' offers with their price history, and the release dates: about 8 titles on
+    pre-order (one dated 31/12, the stores' "this year, no day yet"), about 6 out in the last 40
+    days, the rest out long ago. [{id, store_id}] of every offer.
+    """
+    today = now.date()
+    titles = sorted({g["title"] for g in games if g["kind"] == "game"})
+    rng.shuffle(titles)
+    release = {title: today + timedelta(days=rng.randint(10, 120)) for title in titles[:8]}
+    estimate = date(today.year, 12, 31) if date(today.year, 12, 31) > today + timedelta(days=10) else date(today.year + 1, 12, 31)
+    release[titles[0]] = estimate
+    release.update({title: today - timedelta(days=rng.randint(1, 40)) for title in titles[8:14]})
+
+    slugs = sorted(stores)
+    names = dict(c.execute("SELECT code, name FROM platforms").fetchall())
+    planned = []        # (game, edition, store slug, price, condition, release date)
+    for g in games:
+        day = release.get(g["title"])
+        for edition_id, edition in g["editions"]:
+            if g["kind"] == "console":
+                base, count = rng.choice((249.99, 349.99, 449.99, 549.99)), rng.randint(2, 4)
+            elif edition == "Standard":
+                base, count = rng.choice(BASE_PRICES), rng.randint(2, 5)
+            else:
+                base, count = rng.choice(BASE_PRICES) + rng.choice((20, 40)), rng.randint(1, 3)
+            for slug in rng.sample(slugs, count):
+                planned.append((g, edition_id, edition, slug, base + rng.choice((0, 0, 1, 2, 5)), "new", day))
+        if g["kind"] == "game" and g["title"] not in release and rng.random() < 0.3:
+            edition_id, edition = g["editions"][0]
+            price = round(planned[-1][4] * 0.6) - 0.01
+            planned.append((g, edition_id, edition, rng.choice(slugs), max(price, 4.99), "used", None))
+        if day and day > today:
+            c.execute("UPDATE games SET hypes = ? WHERE id = ?", rng.randint(40, 500), g["id"])
+        elif not day and g["kind"] == "game":
+            c.execute("UPDATE games SET first_release_date = ? WHERE id = ?",
+                      date(today.year - rng.randint(1, 4), rng.randint(1, 12), rng.randint(1, 28)), g["id"])
+
+    # the price patterns go to new offers of games out long ago, where 45 days of history make sense
+    steady = [i for i, p in enumerate(planned) if p[5] == "new" and p[6] is None and p[0]["kind"] == "game"]
+    rng.shuffle(steady)
+    pattern = dict(zip(steady, PATTERNS))
+
+    offers = []
+    for i, (g, edition_id, edition, slug, price, condition, day) in enumerate(planned):
+        preorder = bool(day and day > today)
+        suffix = "" if edition == "Standard" else f" {edition}"
+        name = f"{g['title']}{suffix}" + ("" if g["kind"] == "console" else f" {names[g['platform']]}")
+        path = re.sub(r"[^a-z0-9]+", "-", parse_title(f"{g['title']} {g['platform']} {suffix}").game_key or g["title"].lower())
+        url = f"{_base_url(slug)}/p/{path}-{g['platform'].lower()}-{edition_id}"
+        first_seen = now - timedelta(days=20 if preorder else HISTORY_DAYS)
+        product_id = c.execute(
+            "INSERT INTO store_products (store_id, game_id, edition_id, platform_id, external_name, url, image_url, "
+            "condition, is_preorder, release_date, first_seen_at, last_seen_at, is_active, kind) "
+            "SELECT ?, ?, ?, platform_id, ?, ?, image_url, ?, ?, ?, ?, ?, true, kind FROM games WHERE id = ? RETURNING id",
+            stores[slug], g["id"], edition_id, name, url, condition, preorder, day, first_seen,
+            now - timedelta(hours=2), g["id"]).fetchone()[0]
+        for when, snap_price, old_price, in_stock in _history(rng, pattern.get(i, "stable"), price, first_seen, now):
+            c.execute("INSERT INTO price_snapshots (store_product_id, price, old_price, in_stock, scraped_at) "
+                      "VALUES (?, ?, ?, ?, ?)", product_id, f"{snap_price:.2f}",
+                      None if old_price is None else f"{old_price:.2f}", in_stock, when)
+        offers.append({"id": product_id, "store_id": stores[slug]})
+    return offers
+
+
+def _history(rng, pattern, price, first_seen, now):
+    """[(when, price, crossed-out price, in stock)]: the first snapshot, then only the changes."""
+    def ago(days):
+        return now - timedelta(days=days, hours=rng.randint(1, 5))
+    if pattern == "real_drop":         # 15–40 % off a few days ago, after 40 days at the old price
+        low = round(price * (1 - rng.uniform(0.15, 0.40))) - 0.01
+        return [(first_seen, price, None, True), (ago(rng.randint(1, 5)), low, price, True)]
+    if pattern == "claimed":           # the store shows a "was" price it never charged here
+        return [(first_seen, price, round(price * 1.25) + 0.99, True)]
+    if pattern == "restocked":
+        return [(first_seen, price, None, True), (ago(20), price, None, False), (ago(rng.randint(2, 6)), price, None, True)]
+    if pattern == "sold_out":
+        return [(first_seen, price, None, True), (ago(rng.randint(7, 15)), price, None, False)]
+    if pattern == "price_up":
+        return [(first_seen, price, None, True), (ago(12), price + 5, None, True)]
+    return [(first_seen, price, None, True)]
+
+
+def _add_runs(c, stores, offers, now):
+    """A successful run per store a couple of hours ago, so no store shows as out of date."""
+    for slug, store_id in stores.items():
+        found = sum(1 for o in offers if o["store_id"] == store_id)
+        c.execute("INSERT INTO scrape_runs (store_id, started_at, finished_at, status, products_found) "
+                  "VALUES (?, ?, ?, 'success', ?)", store_id, now - timedelta(hours=2, minutes=10),
+                  now - timedelta(hours=2), found)
 
 
 def cover_data_uri(title, platform, colour):
