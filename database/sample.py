@@ -4,11 +4,13 @@ site without the private demo file (database/demo.py) and without reading the re
 (user, 2026-12-09). Everything here is made up: no real store, brand or game.
 
     python -m database.sample              # an empty database (refuses one that has games)
-    python -m database.sample --if-empty   # skips a database that has games (the container's start)
+    python -m database.sample --if-empty   # the container's start: loads an empty database, moves a
+                                           # sample one to today, leaves any other alone
     python -m database.sample --replace    # deletes the catalogue and loads it again
 
 Always the same data (a fixed seed). Every date counts from today, so pre-orders stay ahead and
-discounts stay recent. --replace never runs over users' listings, collections or reviews.
+discounts stay recent; a sample database kept between starts is moved forward so it never ages.
+--replace never runs over users' listings, collections or reviews.
 """
 import argparse
 import logging
@@ -39,7 +41,7 @@ TITLES = [
     "Fábrica de Robôs", "Corrida Solar", "Mistério em Alfama", "Torre Infinita", "Dragões de Papel",
     "Planeta Quintal", "Eco das Marés", "Sombras do Norte", "Pequenos Heróis", "Cidade Submersa",
     "Arena Prisma", "Guardiões do Farol", "Ritmo Total", "Xadrez Galáctico", "Fortaleza de Gelo",
-    "Caçadores de Relíquias", "Noite Eterna", "Mina Profunda", "Voo Livre", "Reino de Cartão",
+    "Caçadores de Bolotas", "Noite Eterna", "Mina Profunda", "Voo Livre", "Reino de Cartão",
     "Operação Coruja", "Labirinto Vivo", "Estrelas Cadentes", "Pirata Vegetal", "Tempestade Elétrica",
     "Monstros do Sótão", "Vale das Lendas", "Quinta Feliz", "Circuito Lunar", "Pistoleiros do Oeste Azul",
     "Tribo dos Cogumelos", "Aldeia Flutuante", "Código Fantasma", "Era dos Titãs de Lata", "Farol das Bruxas",
@@ -47,7 +49,7 @@ TITLES = [
 SPECIAL_EDITIONS = ("Deluxe Edition", "Collector's Edition")
 
 # Invented consoles, each on a real platform (the platform filter needs one)
-CONSOLES = [("Consola Nimbus", "PS5"), ("Consola Nimbus Pro", "PS5"), ("Portátil Vento", "Switch2"),
+CONSOLES = [("Consola Granito", "PS5"), ("Consola Granito Pro", "PS5"), ("Portátil Vento", "Switch2"),
             ("Portátil Vento Lite", "Switch"), ("Caixa Zeta", "XboxSeries"), ("Caixa Zeta Mini", "XboxSeries")]
 
 # The IGDB names the filters group on (app/services/genre_service.py, tag_service.py)
@@ -68,14 +70,16 @@ class SampleRefused(RuntimeError):
 def load_sample(replace=False, if_empty=False):
     """
     Load the sample into this database. True when it loaded; False when `if_empty` found games
-    already there. Raises SampleRefused for a database with games (unless `replace`), and for one
-    whose games users' listings, collections or reviews point to.
+    already there (a sample database is then moved to today). Raises SampleRefused for a database
+    with games (unless `replace`), and for one whose games users' listings, collections or reviews
+    point to.
     """
     with connection() as conn:
         c = conn.cursor()
         if c.execute("SELECT EXISTS (SELECT 1 FROM games)").fetchone()[0]:
             if if_empty:
-                log.info("The database already has games: sample data not loaded")
+                if not _move_to_today(c):
+                    log.info("The database already has games: sample data not loaded")
                 return False
             if not replace:
                 raise SampleRefused("The database already has games; --replace deletes them and loads the sample")
@@ -91,6 +95,35 @@ def load_sample(replace=False, if_empty=False):
         offers = _add_offers(c, rng, stores, games, now)
         _add_runs(c, stores, offers, now)
     log.info("Sample data loaded: %d stores, %d games and consoles, %d offers", len(STORES), len(games), len(offers))
+    return True
+
+
+def _move_to_today(c):
+    """
+    A sample database kept between starts, moved forward by the time since it was loaded: its runs
+    are again a couple of hours old, pre-orders stay ahead, the 31/12 estimate stays one, and only
+    the sample stores are active (an update may have added a real one). False for any other database.
+    """
+    last = c.execute("SELECT MAX(r.finished_at) FROM scrape_runs r JOIN stores s ON s.id = r.store_id "
+                     "WHERE s.slug LIKE 'sample\\_%'").fetchone()[0]
+    if last is None:
+        return False
+    c.execute("UPDATE stores SET is_active = (slug LIKE 'sample\\_%')")
+    now = c.execute("SELECT utcnow()").fetchone()[0]
+    shift = now - timedelta(hours=2) - last
+    if shift < timedelta(hours=1):
+        return True
+    days = ((now - timedelta(hours=2)).date() - last.date()).days
+    sample = "store_id IN (SELECT id FROM stores WHERE slug LIKE 'sample\\_%')"
+    c.execute(f"UPDATE scrape_runs SET started_at = started_at + ?, finished_at = finished_at + ? WHERE {sample}",
+              shift, shift)
+    c.execute(f"UPDATE price_snapshots SET scraped_at = scraped_at + ? "
+              f"WHERE store_product_id IN (SELECT id FROM store_products WHERE {sample})", shift)
+    c.execute(f"UPDATE store_products SET first_seen_at = first_seen_at + ?, last_seen_at = last_seen_at + ?, "
+              f"release_date = CASE WHEN is_preorder AND to_char(release_date, 'MM-DD') = '12-31' THEN ? "
+              f"ELSE release_date + CAST(? AS integer) END WHERE {sample}",
+              shift, shift, _estimate(now.date()), days)
+    log.info("Sample data moved %d days forward, to today", days)
     return True
 
 
@@ -190,8 +223,7 @@ def _add_offers(c, rng, stores, games, now):
     titles = sorted({g["title"] for g in games if g["kind"] == "game"})
     rng.shuffle(titles)
     release = {title: today + timedelta(days=rng.randint(10, 120)) for title in titles[:8]}
-    estimate = date(today.year, 12, 31) if date(today.year, 12, 31) > today + timedelta(days=10) else date(today.year + 1, 12, 31)
-    release[titles[0]] = estimate
+    release[titles[0]] = _estimate(today)
     release.update({title: today - timedelta(days=rng.randint(1, 40)) for title in titles[8:14]})
 
     slugs = sorted(stores)
@@ -210,7 +242,8 @@ def _add_offers(c, rng, stores, games, now):
                 planned.append((g, edition_id, edition, slug, base + rng.choice((0, 0, 1, 2, 5)), "new", day))
         if g["kind"] == "game" and g["title"] not in release and rng.random() < 0.3:
             edition_id, edition = g["editions"][0]
-            price = round(planned[-1][4] * 0.6) - 0.01
+            new = min(p[4] for p in planned if p[1] == edition_id and p[5] == "new")
+            price = round(new * 0.6) - 0.01
             planned.append((g, edition_id, edition, rng.choice(slugs), max(price, 4.99), "used", None))
         if day and day > today:
             c.execute("UPDATE games SET hypes = ? WHERE id = ?", rng.randint(40, 500), g["id"])
@@ -243,6 +276,12 @@ def _add_offers(c, rng, stores, games, now):
                       None if old_price is None else f"{old_price:.2f}", in_stock, when)
         offers.append({"id": product_id, "store_id": stores[slug]})
     return offers
+
+
+def _estimate(today):
+    """The stores' "this year, no day yet": 31/12, of next year once this one is less than 10 days away."""
+    this_year = date(today.year, 12, 31)
+    return this_year if this_year > today + timedelta(days=10) else date(today.year + 1, 12, 31)
 
 
 def _history(rng, pattern, price, first_seen, now):

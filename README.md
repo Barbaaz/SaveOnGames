@@ -37,9 +37,10 @@ Stop with `Ctrl+C` (or `docker compose down`); the data is kept for the next sta
 
 **The sample data** covers every part of the site: discounts that are real and prices a store only
 crosses out, historical lows, price charts, pre-orders and recent releases, consoles, used copies,
-and the demo marketplace on top (`python -m database.demo_market`). To start it again from scratch:
-`docker compose run --rm web python -m database.sample --replace`. It refuses a database where users'
-listings, collections or reviews point to the games.
+and the demo marketplace on top (`docker compose run --rm web python -m database.demo_market`). Each
+start moves it forward to that day, so it doesn't age. To start it again from scratch:
+`docker compose run --rm web python -m database.sample --replace` (after `database.demo_market --remove`:
+it refuses a database where users' listings, collections or reviews point to the games).
 
 **Don't scrape the real stores from a test copy.** The scrapers run only from the project's own
 daily runs, and only for stores that allow it ([ADR 0017](docs/adr/0017-named-bot-and-store-permission.md)).

@@ -17,6 +17,8 @@ services:
     environment:
       COOKIE_SECURE: "1"
       BEHIND_PROXY: "1"
+      # Never the invented sample: an empty database here is a restore that didn't happen
+      SAMPLE_DATA: "0"
       SITE_URL: https://${DOMAIN:?Set DOMAIN in .env (see DEPLOY.md)}
     volumes:
       # Folders on the server instead of Docker volumes: easy to copy in, back up and look at

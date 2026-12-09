@@ -2,6 +2,7 @@
 database/sample.py: invented stores, games and prices for test copies (user, 2026-12-09), on a
 database of its own so the sample never meets the rows other tests make.
 """
+import time
 import uuid
 
 import pytest
@@ -34,7 +35,13 @@ def sample_db():
             pooled = cache.pop(url, None)
             if pooled is not None:
                 pooled.dispose() if hasattr(pooled, "dispose") else pooled.close()
-        admin.execute(f"DROP DATABASE {name} WITH (FORCE)")
+        for _ in range(40):
+            try:
+                admin.execute(f"DROP DATABASE {name} WITH (FORCE)")
+                break
+            except psycopg.errors.InsufficientPrivilege:
+                # an autovacuum worker after the bulk updates: this role can't end it, it ends by itself
+                time.sleep(0.5)
         admin.close()
 
 
@@ -164,6 +171,103 @@ def test_store_runs_are_fresh(loaded):
                AND r.status = 'success' AND r.finished_at >= utcnow() - interval '6 hours')
         ORDER BY s.slug""").fetchall()]
     assert fresh == sorted(slug for slug, _ in STORES)
+
+
+def test_used_copies_cost_less_than_new(loaded):
+    assert one(loaded, """
+        SELECT COUNT(*) FROM current_offers u
+        WHERE u.condition = 'used' AND u.price >= (SELECT MIN(n.price) FROM current_offers n
+                                                   WHERE n.edition_id = u.edition_id AND n.condition = 'new')""") == 0
+
+
+def test_a_kept_sample_moves_to_today(loaded):
+    """A container restarted weeks later: the sample is moved forward instead of ageing (the
+    stores out of date, pre-orders turned into releases), and a real store an update switched on
+    is off again."""
+    from database.sample import load_sample
+    counts = """SELECT COUNT(*) FILTER (WHERE is_preorder AND release_date > CAST(utcnow() AS date)) AS preorders,
+                       COUNT(*) FILTER (WHERE NOT is_preorder AND release_date BETWEEN CAST(utcnow() AS date) - 40
+                                        AND CAST(utcnow() AS date)) AS recent
+                FROM store_products"""
+    before = tuple(loaded.execute(counts).fetchone())
+    discounts = one(loaded, "SELECT COUNT(*) FROM current_offers WHERE is_discount")
+    estimate = one(loaded, "SELECT MIN(id) FROM store_products WHERE is_preorder AND to_char(release_date, 'MM-DD') = '12-31'")
+    real = one(loaded, "SELECT MIN(id) FROM stores WHERE slug NOT LIKE 'sample\\_%'")
+
+    # 50 days go by: everything the sample wrote is 50 days older, the estimate is a 31/12 gone by
+    loaded.execute("UPDATE scrape_runs SET started_at = started_at - interval '50 days', "
+                   "finished_at = finished_at - interval '50 days'")
+    loaded.execute("UPDATE price_snapshots SET scraped_at = scraped_at - interval '50 days'")
+    loaded.execute("UPDATE store_products SET first_seen_at = first_seen_at - interval '50 days', "
+                   "last_seen_at = last_seen_at - interval '50 days', release_date = release_date - 50")
+    loaded.execute("UPDATE store_products SET release_date = make_date(CAST(extract(year FROM utcnow()) AS int) - 1, 12, 31) "
+                   "WHERE id = ?", estimate)
+    loaded.execute("UPDATE stores SET is_active = true WHERE id = ?", real)
+
+    for _ in range(2):              # the second start finds it fresh and moves nothing
+        assert load_sample(if_empty=True) is False
+        assert 1.9 < one(loaded, "SELECT extract(epoch FROM utcnow() - MAX(finished_at)) / 3600 FROM scrape_runs") < 2.1
+        assert tuple(loaded.execute(counts).fetchone()) == before
+    assert one(loaded, "SELECT COUNT(*) FROM current_offers WHERE is_discount") == discounts
+    assert one(loaded, "SELECT to_char(release_date, 'MM-DD') = '12-31' AND release_date > CAST(utcnow() AS date) "
+                       "FROM store_products WHERE id = ?", estimate) is True
+    assert one(loaded, "SELECT is_active FROM stores WHERE id = ?", real) is False
+
+
+def test_a_real_database_is_not_moved(sample_db, cursor):
+    from database.sample import load_sample
+    load_sample(replace=True)
+    # the same rows under stores that aren't the sample's: a scraped database
+    cursor.execute("UPDATE stores SET slug = replace(slug, 'sample_', 'real_') WHERE slug LIKE 'sample\\_%'")
+    cursor.execute("UPDATE scrape_runs SET finished_at = finished_at - interval '50 days'")
+    cursor.execute("UPDATE stores SET is_active = true")
+    try:
+        assert load_sample(if_empty=True) is False
+        assert one(cursor, "SELECT utcnow() - MAX(finished_at) > interval '50 days' FROM scrape_runs") is True
+        assert one(cursor, "SELECT bool_and(is_active) FROM stores") is True
+    finally:
+        cursor.execute("UPDATE stores SET slug = replace(slug, 'real_', 'sample_') WHERE slug LIKE 'real\\_%'")
+
+
+@pytest.mark.parametrize("flag, loads", [("1", True), ("0", False), (None, False)])
+def test_start_loads_the_sample_only_when_asked(tmp_path, flag, loads):
+    """docker/start.sh with stand-ins for python and waitress-serve: the sample only where the
+    compose file asks for it (SAMPLE_DATA=1); never on the real site."""
+    import os
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    sh = shutil.which("sh")
+    if sh is None:
+        pytest.skip("no sh to run docker/start.sh")
+    root = Path(__file__).resolve().parents[1]
+    bin_dir, log = tmp_path / "bin", tmp_path / "calls.log"
+    bin_dir.mkdir()
+    for name in ("python", "waitress-serve"):
+        stand_in = bin_dir / name
+        stand_in.write_text(f'#!/bin/sh\necho "{name} $*" >> "{log.as_posix()}"\n', newline="\n")
+        stand_in.chmod(0o755)
+    env = {k: v for k, v in os.environ.items() if k != "SAMPLE_DATA"}
+    env.update(PATH=f"{bin_dir}{os.pathsep}{env['PATH']}", DEMO_FILE=(tmp_path / "none.json.gz").as_posix())
+    if flag is not None:
+        env["SAMPLE_DATA"] = flag
+
+    subprocess.run([sh, "docker/start.sh"], cwd=root, env=env, check=True, timeout=30)
+    calls = log.read_text().splitlines()
+    assert calls[0] == "python -m database.setup --wait 120"
+    assert ("python -m database.sample --if-empty" in calls) is loads
+    assert calls[-1].startswith("waitress-serve ")
+
+
+def test_the_real_site_never_loads_the_sample():
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    test_copy = (root / "docker-compose.yml").read_text(encoding="utf-8")
+    production = (root / "docker-compose.production.yml").read_text(encoding="utf-8")
+    web = production.split("\n  web:\n")[1].split("\n  scheduler:\n")[0]
+    assert 'SAMPLE_DATA: "1"' in test_copy
+    assert 'SAMPLE_DATA: "0"' in web
 
 
 def test_demo_market_works_on_it(loaded, tmp_path, monkeypatch):
