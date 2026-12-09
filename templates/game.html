@@ -61,7 +61,7 @@
         .gp-media { grid-area: media; } .gp-market { grid-area: market; } .gp-reviews { grid-area: reviews; } .gp-history { grid-area: history; }
         .gp-panel { background: var(--bs-body-bg); border: 1px solid var(--bs-border-color); border-radius: .875rem; padding: 1.25rem 1.4rem; }
         .buy-box { position: sticky; top: calc(var(--header-h, 0px) + 1rem); background: var(--bs-body-bg); border: 1px solid var(--bs-border-color); border-radius: .875rem;
-                   padding: 1.15rem 1.2rem; display: grid; gap: 1rem; }
+                   padding: 1.15rem 1.2rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
         .buy-label { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--bs-secondary-color); margin-bottom: .4rem; }
         .best-price { font-size: 2.2rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; font-variant-numeric: tabular-nums; }
         .buy-box .offer-row { padding: .6rem .8rem; gap: .55rem; font-size: .92rem; }
@@ -99,9 +99,13 @@
         .offer-row:hover { background: var(--bs-tertiary-bg); color: var(--bs-body-color); }
         .offer-row .dot { width: 8px; height: 8px; border-radius: 50%; background: #1f9d5c; flex: none; }
         .offer-row.out .dot { background: var(--bs-secondary-color); opacity: .5; }
-        .offer-row .store { flex: 1; min-width: 0; font-weight: 500; }
+        .offer-row .store { flex: 1 0 auto; font-weight: 500; }      /* never shrinks under its name: the price wraps */
         .offer-row .stock { color: var(--bs-secondary-color); font-size: .9rem; white-space: nowrap; }
-        .offer-row .price { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+        /* a real discount's "was" price and badge go above the price when the row is narrow (the buy box,
+           a phone): the price itself never breaks (user, 2026-12-09: the box spilled over its right edge) */
+        .offer-row .price { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap;
+                            display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: .15rem .3rem; }
+        .offer-row .was { display: inline-flex; align-items: center; gap: .3rem; }
         .offer-row.out .price { color: var(--bs-secondary-color); }
         .offer-row .go { color: var(--bs-secondary-color); font-size: .85rem; }
         @media (max-width: 575.98px) { .offer-row { padding-inline: .8rem; gap: .5rem; } .offer-row .stock { font-size: .8rem; } }
