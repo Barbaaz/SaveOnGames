@@ -33,8 +33,9 @@ def test_press_start(fixture_text):
     on_sale = by_name(products, "Dance Dance")
     assert (on_sale["price"], on_sale["old_price"]) == (2.09, 2.99)
 
-    # red "low-stock" light = add to cart disabled = sold out
+    # "Sem Stock" (pssem state none) = sold out; "Poucas Unidades" (low) still sells
     assert by_name(products, "Far Cry 3")["in_stock"] is False
+    assert by_name(products, "Dance Dance")["in_stock"] is True
     assert by_name(products, "Lego Star Wars")["condition"] == "used"
 
 
@@ -43,6 +44,24 @@ def test_press_start_platform_from_name_when_no_category(fixture_text):
     assert by_name(products, "Naruto")["console"] == "PS5"
     assert by_name(products, "Far Cry 3")["console"] == "PS3"
     assert by_name(products, "Dance Dance")["console"] == "Wii"   # older platforms too (user, 2026-10-04)
+
+
+def test_press_start_stock_light(fixture_text):
+    """The stock light the listing shows since 2026-11 (user, 2026-12-09: Sea of Stars Switch was sold
+    out but shown in stock): "Poucas Unidades" still sells; "Sem Stock" or the "Esgotado" flag don't."""
+    def card(inside):
+        return f"""<article class="product-miniature js-product-miniature">{inside}
+          <a class="thumbnail product-thumbnail" href="https://www.pressstart.pt/pt/jogos-ps5/x.html"><img src="x.jpg" alt="X PS5"></a>
+          <div class="product-title"><a href="#">X PS5</a></div>
+          <div class="product-price-and-shipping"><span class="price"><span itemprop="price" content="9.99">9,99 €</span></span></div>
+        </article>"""
+    dot = '<div class="pssem-dot pssem-dot--{0}" data-pssem-state="{0}" title="t"></div>'
+    flag = '<ul class="product-flags"><li class="product-flag out_of_stock">Esgotado</li></ul>'
+    assert parse_press_start(card(dot.format("full")))[0]["in_stock"] is True
+    assert parse_press_start(card(dot.format("low")))[0]["in_stock"] is True
+    assert parse_press_start(card(dot.format("none")))[0]["in_stock"] is False
+    assert parse_press_start(card(flag))[0]["in_stock"] is False          # the flag alone
+    assert parse_press_start(card(""))[0]["in_stock"] is True              # nothing says otherwise
 
 
 def test_press_start_uses_image_alt_for_cut_names():
