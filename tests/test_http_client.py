@@ -149,12 +149,22 @@ def test_a_group_naming_our_bot_is_ours():
     assert RobotsRules.parse(others, ours).allowed("https://shop.test/games")
 
 
-@pytest.mark.parametrize("status", [403, 500, 503])
-def test_robots_txt_refused_or_broken_means_crawl_nothing(clock, status):
-    """401 / 403: the site refuses crawlers; 5xx: it can't say what's allowed, so nothing is (RFC 9309)."""
+@pytest.mark.parametrize("status", [500, 503])
+def test_robots_txt_broken_means_crawl_nothing(clock, status):
+    """5xx: the site can't say what's allowed, so nothing is (RFC 9309)."""
     c = client(FakeSession(robots=FakeResponse(status=status)))
     with pytest.raises(RobotsDisallowed):
         c.get_text("https://shop.test/a")
+
+
+@pytest.mark.parametrize("status", [401, 403, 429])
+def test_robots_txt_refused_is_a_block(clock, status):
+    """The site refuses even robots.txt: a block like a 403 on a page, so the run is paused for a day
+    instead of knocking again every run (Gaming Replay answered 403 to everything, 2026-12-17)."""
+    session = FakeSession(robots=FakeResponse(status=status))
+    with pytest.raises(StoreBlocked, match=f"answered {status} for https://shop.test/robots.txt"):
+        client(session).get_text("https://shop.test/a")
+    assert session.requested == ["https://shop.test/robots.txt"]       # the page itself never asked
 
 
 def test_missing_robots_txt_allows_everything(clock):

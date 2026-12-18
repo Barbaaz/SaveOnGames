@@ -15,7 +15,7 @@ From each product it keeps the name, platform, edition, price, crossed-out price
 - One request at a time, at least 3 seconds apart plus up to 2 more at random, or longer if the store's robots.txt asks for a longer `Crawl-delay`.
 - At most 600 requests per store per run.
 - It never fetches a page that the store's robots.txt disallows for it.
-- A 403 or 429 answer ends that store's run, and the store is left alone for 24 hours. It never tries to get past a block.
+- A 403 or 429 answer, to a page or to robots.txt, ends that store's run, and the store is left alone for 24 hours. It never tries to get past a block.
 
 ## To stop it, or to talk to us
 

@@ -4,7 +4,8 @@ HTTP for the scrapers, built to stay polite so the stores don't block us:
 - One request at a time, at least MIN_INTERVAL seconds (+ random jitter) between requests
   to the same site, retries included. A larger Crawl-delay in robots.txt wins.
 - URLs disallowed by the site's robots.txt are never fetched (wildcard rules included: robots.py).
-- 403 / 429 (after Retry-After) stop the run: StoreBlocked. We don't keep knocking.
+- 403 / 429 (after Retry-After) stop the run: StoreBlocked, also when robots.txt is the one refused.
+  We don't keep knocking.
 - At most `max_requests` per run: RequestBudgetExceeded.
 """
 import logging
@@ -139,11 +140,15 @@ class HttpClient:
     def _robots_for(self, host):
         if host not in self._rules:
             try:
-                response = self.session.get(f"https://{host}/robots.txt", timeout=self.timeout)
+                robots_url = f"https://{host}/robots.txt"
+                response = self.session.get(robots_url, timeout=self.timeout)
                 self._last_request[host] = time.monotonic()
-                # the site refuses even robots.txt, or can't serve it (5xx: RFC 9309 says assume
-                # everything is disallowed): crawl nothing
-                if response.status_code in (401, 403) or response.status_code >= 500:
+                # the site refuses even robots.txt: a block like a 403 on a page (paused for a day,
+                # scheduler/jobs.py), not a failure to try again at the next run
+                if response.status_code in (401, 403, 429):
+                    raise StoreBlocked(f"{host} answered {response.status_code} for {robots_url}")
+                # it can't serve it (5xx: RFC 9309 says assume everything is disallowed): crawl nothing
+                if response.status_code >= 500:
                     self._rules[host] = RobotsRules.parse("User-agent: *\nDisallow: /", self.user_agent)
                 else:
                     # No robots.txt (404) means everything is allowed
