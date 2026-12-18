@@ -78,7 +78,7 @@ def suggest(q):
         where, params = search_filters(q, None)
         rows = fetch_all(f"""
             SELECT g.id, g.title, g.title_en, g.cover_image_id, g.image_url, p.code AS platform,
-                   COALESCE(g.card_key, g.normalized_title) AS card,
+                   {CARD_KEY} AS card,
                    (SELECT MIN(o.price) FROM current_offers o
                     WHERE o.game_id = g.id AND o.is_active AND o.condition = 'new' AND o.in_stock) AS price
             FROM games g JOIN platforms p ON p.id = g.platform_id
