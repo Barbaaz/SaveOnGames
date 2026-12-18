@@ -4,7 +4,7 @@ Only the seller changes a listing. A listing always has MIN_PHOTOS..MAX_PHOTOS p
 """
 from decimal import Decimal, InvalidOperation
 
-from sqlalchemy import case, func, select, tuple_
+from sqlalchemy import String, case, cast, func, select, tuple_
 
 from app.models import NOW, Conversation, Game, GameEdition, Listing, ListingPhoto, Platform, Store, StoreProduct, User, fields
 from app.services.common import card_cover, card_group, page_result
@@ -112,7 +112,8 @@ def browse(platform=None, sort="newest", page=1, per_page=48, kind=None):
                    func.max(Listing.created_at).label("newest"))
             .where(Listing.status == "active", Listing.edition_id.is_not(None), SELLER_ACTIVE)
             .group_by(Listing.edition_id).subquery())
-    card = func.coalesce(Game.card_key, Game.normalized_title)       # common.CARD_KEY
+    card = case((Game.kind == "game", func.coalesce(Game.card_key, Game.normalized_title)),     # common.CARD_KEY
+                else_=Game.normalized_title + "@" + cast(Game.platform_id, String))
     editions = (select(GameEdition, Game, Platform, used.c.min_price, used.c.newest, card.label("card_key"))
                 .join(used, used.c.edition_id == GameEdition.id)
                 .join(Game, Game.id == GameEdition.game_id).join(Platform, Platform.id == Game.platform_id))

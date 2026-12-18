@@ -597,8 +597,8 @@ function offersTable(edition) {
             <span class="dot" aria-hidden="true"></span>
             <span class="store">${esc(storeName(o.store))}${o.condition === "used" ? ` <span class="badge badge-soft ms-1">${t("used")}</span>` : ""}</span>
             <span class="stock">${o.is_preorder ? t("preorder") : o.in_stock ? t("in_stock") : t("sold_out")}</span>
-            <span class="price">${o.was_price ? `<s class="text-body-secondary fw-normal small me-1">${eur.format(o.was_price)}</s>
-                <span class="badge text-bg-danger me-1">-${o.discount_percent}%</span>` : ""}${eur.format(o.price)}</span>
+            <span class="price">${o.was_price ? `<span class="was"><s class="text-body-secondary fw-normal small">${eur.format(o.was_price)}</s>
+                <span class="badge text-bg-danger">-${o.discount_percent}%</span></span>` : ""}<span>${eur.format(o.price)}</span></span>
             <span class="go" aria-hidden="true">↗</span>
         </a>`).join("");
     return `<div class="offer-rows">${rows}</div>`;

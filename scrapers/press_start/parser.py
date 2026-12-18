@@ -8,7 +8,7 @@ from scrapers.base.parser_utils import (
     text_of, parse_price, parse_release_date, detect_condition, html_to_text, html_images, photo_list, absolute_url,
 )
 from .selectors import (
-    PRODUCT_CARD, NAME, IMAGE, PRICE, PRICE_VALUE, OLD_PRICE, LINK, STOCK, PREORDER_FLAG,
+    PRODUCT_CARD, NAME, IMAGE, PRICE, PRICE_VALUE, OLD_PRICE, LINK, STOCK, OUT_OF_STOCK_FLAG, PREORDER_FLAG,
     DESCRIPTION, DESCRIPTION_SHORT, GALLERY,
 )
 
@@ -113,10 +113,12 @@ def parse_card_price(card):
 
 
 def parse_stock(card):
-    stock_tag = card.select_one(STOCK)
-
-    if not stock_tag:
-        return True
-
-    # low-stock = red light = "add to cart" disabled on the product page
-    return "low-stock" not in stock_tag.get("class", [])
+    """
+    Sold out when the stock light says "Sem Stock" or the card carries the "Esgotado" flag (user,
+    2026-12-09: the old light went away in 2026-11 and every product read as in stock). "Poucas
+    Unidades" still sells. Nothing either way: in stock, as the card offers "add to cart".
+    """
+    light = card.select_one(STOCK)
+    if light is not None and light.get("data-pssem-state") == "none":
+        return False
+    return card.select_one(OUT_OF_STOCK_FLAG) is None
