@@ -21,9 +21,10 @@ and the site in containers and creates the database by itself.
    ```
 2. Copy `.env.example` to `.env` and set your own `DB_PASSWORD` in it (letters and numbers only)
    and a long random `SECRET_KEY` (the file says how to make one).
-3. **Demo data** (recommended): if you were given a `demo.json.gz` file, put it in `database/demo/`.
-   It holds the games and prices collected so far, so you don't have to scrape the stores. It isn't
-   in the repository (it contains the stores' descriptions), so ask for it.
+3. **Data:** nothing to do. The first start fills an empty database with **invented sample data**
+   (made-up stores, games and 45 days of prices: `database/sample.py`). If you were given the private
+   `demo.json.gz` file instead (real prices collected from the stores, not in the repository), put
+   it in `database/demo/` before the first start and it's loaded instead.
 4. Start:
    ```
    docker compose up --build
@@ -34,13 +35,17 @@ and the site in containers and creates the database by itself.
 Stop with `Ctrl+C` (or `docker compose down`); the data is kept for the next start
 (`docker compose down -v` deletes it).
 
-**Without demo data** the site starts empty. Fill it by scraping, one store at a time, gently (each
-store takes a few minutes; please don't repeat runs, the stores rate-limit):
-```
-docker compose run --rm web python -m scheduler.run_single_store cstech
-```
-Other stores: `press_start`, `mega-mania`, `gaming_replay`, `radio_popular`. Run the tests with
-`docker compose run --rm web python -m pytest -q`.
+**The sample data** covers every part of the site: discounts that are real and prices a store only
+crosses out, historical lows, price charts, pre-orders and recent releases, consoles, used copies,
+and the demo marketplace on top (`docker compose run --rm web python -m database.demo_market`). Each
+start moves it forward to that day, so it doesn't age. To start it again from scratch:
+`docker compose run --rm web python -m database.sample --replace` (after `database.demo_market --remove`:
+it refuses a database where users' listings, collections or reviews point to the games).
+
+**Don't scrape the real stores from a test copy.** The scrapers run only from the project's own
+daily runs, and only for stores that allow it ([ADR 0017](docs/adr/0017-named-bot-and-store-permission.md)).
+
+Run the tests with `docker compose run --rm web python -m pytest -q`.
 
 **On a server** (the real site, with HTTPS, the daily runs and nightly backups):
 [DEPLOY.md](DEPLOY.md), using `docker-compose.production.yml`.
@@ -69,6 +74,7 @@ the `DB_CONNECTION_STRING` environment variable.
 pip install -r requirements.txt
 python -m database.setup                                        # creates / updates the database
 python -m database.setup --demo database\demo\demo.json.gz      # ... and loads demo data, if you have it
+python -m database.sample                                       # or the invented sample data (an empty database)
 ```
 
 **Coming from SQL Server** (the project's database until October 2026): `pip install pyodbc`, then
@@ -251,6 +257,10 @@ The connection string defaults to `project10794` on `localhost:5432`; set the
 `DB_CONNECTION_STRING` environment variable to use another server.
 
 ## Filling the database
+
+For maintainers, on the project's own daily runs: the stores are read only with their permission
+([ADR 0017](docs/adr/0017-named-bot-and-store-permission.md)). To try the site, use the sample data
+instead (`python -m database.sample`).
 
 ```powershell
 python -m scheduler.run_all_scrapers            # every active store

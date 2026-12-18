@@ -35,6 +35,7 @@ database/
   *.sql                    price side: schema, indexes, views, stores
   setup.py                 creates or updates the database (the SQL files, then Alembic)
   demo.py, demo_market.py  demo catalogue and demo marketplace
+  sample.py                invented sample data for test copies
   users.py                 account roles from the command line
   from_sqlserver.py        the one-time copy from the old SQL Server database
 migrations/versions/       Alembic revisions for the marketplace tables
