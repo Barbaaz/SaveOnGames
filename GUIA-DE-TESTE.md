@@ -8,7 +8,8 @@ computador e o que experimentar. Não é preciso saber nada de programação.
 vender os seus jogos usados uns aos outros.
 
 **A versão de teste:** o site funciona só no seu computador, com os preços que já foram recolhidos
-das lojas (não vai buscar preços novos). Nada do que fizer é visto por outras pessoas nem chega às lojas.
+das lojas, se recebeu o ficheiro de dados, ou com jogos, lojas e preços inventados (não vai buscar
+preços novos). Nada do que fizer é visto por outras pessoas nem chega às lojas.
 
 > **Recebeu um link para o site?** Então não precisa de instalar nada: abra o link, escreva o
 > utilizador e a palavra-passe que recebeu e passe diretamente ao
@@ -23,7 +24,8 @@ das lojas (não vai buscar preços novos). Nada do que fizer é visto por outras
 - Pelo menos **8 GB de memória** e **3 GB livres** no disco
 - Ligação à internet
 - Cerca de **20 minutos** da primeira vez (a maior parte é a instalar o Docker); das outras vezes, 1 minuto
-- O ficheiro **`demo.json.gz`**, que recebeu de quem lhe enviou este guia (são os jogos e preços)
+- Se o recebeu, o ficheiro **`demo.json.gz`** (os jogos e preços recolhidos das lojas). Sem ele, o
+  site funciona na mesma, com dados inventados
 
 ---
 
@@ -65,7 +67,10 @@ O Docker Desktop é um programa gratuito que corre o site e a sua base de dados 
    - **Mac:** basta fazer duplo clique no ZIP.
 4. Fica com uma pasta chamada **SaveOnGames-testers**. Pode pô-la onde quiser (por exemplo nos Documentos).
 
-## Passo 3 — Colocar o ficheiro dos dados
+## Passo 3 — Colocar o ficheiro dos dados (só se o recebeu)
+
+Sem o ficheiro, salte este passo: o site arranca com jogos, lojas e preços **inventados** (a Loja
+Alfa, a Loja Beta…), que mostram todas as partes do site.
 
 1. Dentro da pasta **SaveOnGames-testers**, abra a pasta **database** e depois a pasta **demo**
    (se a pasta `demo` não existir, crie-a com esse nome).
@@ -73,6 +78,9 @@ O Docker Desktop é um programa gratuito que corre o site e a sua base de dados 
    (No Mac, o Safari pode descompactá-lo sozinho e chamar-lhe `demo.json`: também serve.)
 
 O caminho final fica: `SaveOnGames-testers` → `database` → `demo` → `demo.json.gz`
+
+Se já ligou o site sem o ficheiro e só o recebeu depois, coloque-o e use o **REPOR** (ver
+[Desligar, recomeçar e desinstalar](#desligar-recomeçar-e-desinstalar)): só assim o site passa a usá-lo.
 
 ---
 
@@ -116,14 +124,16 @@ o que fez e anote tudo o que lhe pareça estranho, confuso, lento ou errado, mes
 
 - [ ] Percorra os separadores da página inicial: **Melhores preços**, **Pré-reservas**,
       **Lançamentos**, **Catálogo**, **Edições especiais**, **Consolas**
-- [ ] Pesquise um jogo na caixa **Procurar um jogo…**, no topo (por exemplo "zelda", "fifa", "mario")
+- [ ] Pesquise um jogo na caixa **Procurar um jogo…**, no topo (por exemplo "zelda", "fifa", "mario"; com os dados
+      inventados, "rota" ou "farol")
       e mude a ordenação (nome / preço)
 - [ ] Use os filtros: a **plataforma** (PS5, Switch... por cima dos jogos; as mais antigas em
       **Outras**), e no Catálogo a **loja**, a **categoria**, as **etiquetas** e a **Idade** (PEGI)
 - [ ] Abra a página de um jogo: à direita, a **caixa de compra** (o melhor preço, as **edições**
       Standard, Deluxe..., o preço em cada loja); à esquerda, a descrição, as **imagens e os vídeos**;
       no fim, o **gráfico de preços** (passe o rato, ou o dedo, por cima de um dia)
-- [ ] Carregue numa loja (ou em "Ver na …"): abre a página verdadeira da loja (o preço lá pode já ser outro)
+- [ ] Carregue numa loja (ou em "Ver na …"): abre a página verdadeira da loja (o preço lá pode já ser outro;
+      com os dados inventados, as lojas não existem e a ligação não abre nada)
 - [ ] Mude o idioma (**PT / EN**) e ligue o **modo escuro**
 - [ ] Torne a janela do navegador estreita, do tamanho de um telemóvel: tudo continua legível,
       sem ter de deslizar para os lados?
@@ -205,7 +215,7 @@ dados de teste, e apague a pasta **SaveOnGames-testers**.
 | "O Docker Desktop não está instalado" | Volte ao passo 1. Se o instalou agora, reinicie o computador |
 | "O Docker Desktop não respondeu" | Abra o Docker Desktop à mão, espere por **Engine running** e abra outra vez o INICIAR |
 | O Docker Desktop fala em **virtualização** ou **WSL** e não arranca | O computador precisa de uma opção ligada (virtualização). Fale com quem lhe pediu o teste |
-| "Falta o ficheiro de dados" | Veja o passo 3: o ficheiro tem de estar em `database` → `demo` |
+| Aparecem a Loja Alfa, a Loja Beta… mas recebeu o ficheiro de dados | O site não encontrou o ficheiro: veja o passo 3 (tem de estar em `database` → `demo`) e use o REPOR |
 | "Alguma coisa correu mal" | Tire uma captura de ecrã da janela e envie-a |
 | O navegador diz "Não é possível aceder a este site" | O site ainda está a arrancar: espere um minuto e atualize a página. Se continuar, abra outra vez o INICIAR |
 | O primeiro arranque está muito lento | É normal da primeira vez (descarga de ~300 MB). Das outras vezes demora cerca de um minuto |
@@ -215,6 +225,8 @@ dados de teste, e apague a pasta **SaveOnGames-testers**.
 
 - Os preços **não são atualizados**: são os da data indicada na faixa azul, por isso podem ser
   diferentes dos das lojas.
+- Sem o ficheiro de dados, os **jogos, as lojas, as capas e os preços são inventados**: as capas são
+  um retângulo de cor com o nome, e as ligações para as lojas não abrem nada.
 - O separador de descontos mostra "**melhores preços entre lojas**": um desconto só conta quando o
   preço fica abaixo do mais baixo dos 30 dias anteriores, e o histórico de preços ainda é curto.
 - **Não são enviados e-mails** (nem para recuperar a palavra-passe).

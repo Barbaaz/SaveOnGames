@@ -58,11 +58,9 @@ function Start-TestSite {
 
     if (-not (Test-Path "database\demo\demo.json.gz") -and -not (Test-Path "database\demo\demo.json")) {
         New-Item -ItemType Directory -Force "database\demo" | Out-Null
-        Write-Host "Falta o ficheiro de dados: demo.json.gz"
-        Write-Host "Coloque o ficheiro que recebeu na pasta que se vai abrir agora (database\demo)"
-        Write-Host "e faça duplo clique outra vez em INICIAR.bat."
-        Start-Process explorer.exe (Resolve-Path "database\demo")
-        Finish 1
+        Write-Host "Sem o ficheiro de dados (demo.json.gz): o site arranca com jogos, lojas e preços inventados."
+        Write-Host "Se recebeu o ficheiro, coloque-o na pasta database\demo e use o REPOR.bat para recomeçar com ele."
+        Write-Host ""
     }
 
     # Passwords for this computer only, made the first time
