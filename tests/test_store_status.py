@@ -58,6 +58,21 @@ def test_demo_mode(client, monkeypatch):
     assert demo["demo"] is True and demo["collected_at"]
 
 
+def test_demo_mode_leaves_no_store_down(client, monkeypatch):
+    """Demo data is a snapshot whose runs only grow older: on a test copy no store counts as down, so the
+    cards and game pages keep every store's photos (the testers branch, 2026-12-19)."""
+    from app.services import common
+
+    common.clear_cache()
+    assert common.stores_down() == frozenset({"mega-mania"})     # its last success was 50 h ago
+    common.clear_cache()
+    monkeypatch.setattr(common, "DEMO_MODE", True)
+    try:
+        assert common.stores_down() == frozenset()
+    finally:
+        common.clear_cache()
+
+
 def test_run_summary():
     assert run_summary([], []) is None
     title, message = run_summary(["cstech"], ["mega-mania"])

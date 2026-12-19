@@ -6,6 +6,7 @@ import re
 import threading
 import time
 
+from app.config import DEMO_MODE
 from core.normalizer import normalize_name
 from db import fetch_all
 
@@ -60,7 +61,11 @@ def stores_down() -> frozenset[str]:
     but not in the last STALE_AFTER_HOURS. Not in it: a store never read successfully (nothing says its
     photos are broken; the footer flags it anyway), and one whose last answer was a 429 (its site answers,
     it only asked us to slow down: CSTech, whose photos on Shopify's servers still show, 2026-12-19).
+    Empty in DEMO_MODE: demo data is a snapshot, as for the footer's flag (/api/stores).
     """
+    if DEMO_MODE:
+        return frozenset()
+
     def compute():
         # "Blocked: <host> answered 429 …": the message scheduler/jobs.py records for http_client's StoreBlocked
         rows = fetch_all("""
