@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 from app.services.common import (
     CARD_KEY, EDITION_CARD_COLUMNS, LATEST_PRICE, OFFER_COLUMNS, better_title, cached, card_cover, card_group, edition_en,
-    lowest_prices, page_result, title_en, title_word_filters,
+    lowest_prices, page_result, stores_down, title_en, title_word_filters,
 )
 from app.services.genre_service import genre_filter
 from core.normalizer import normalize_name
@@ -253,7 +253,10 @@ def store_descriptions(game_id):
 
 
 def store_photos(game_id, limit=12):
-    """{edition_id: [{url, store}]}: the stores' photos of each edition, no repeats, at most `limit`."""
+    """
+    {edition_id: [{url, store}]}: the stores' photos of each edition, no repeats, at most `limit`; none from
+    a store whose site may be down (stores_down): they'd be tiles opening the viewer on a broken address.
+    """
     rows = fetch_all(
         """
         SELECT sp.edition_id, s.slug AS store, sp.image_urls
@@ -263,8 +266,10 @@ def store_photos(game_id, limit=12):
         """,
         game_id,
     )
-    result = {}
+    result, down = {}, stores_down()
     for r in rows:
+        if r["store"] in down:
+            continue
         photos = result.setdefault(r["edition_id"], [])
         for url in json.loads(r["image_urls"]):
             if len(photos) < limit and all(p["url"] != url for p in photos):

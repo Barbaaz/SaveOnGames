@@ -49,10 +49,36 @@ IGDB_COVER = "https://images.igdb.com/igdb/image/upload/t_cover_big_2x/{}.jpg"
 # Whose photo a card shows, best first (user, 2026-10-13): these stores' pictures, then IGDB's cover
 PICTURE_STORES = ("gaming_replay", "mega-mania", "cstech", "press_start")
 
+# A store with no successful run for this long is out of date: the footer flags it (/api/stores), and
+# its photos may be left out (stores_down), as its site may be down (Gaming Replay answered 403 to all, 2026-12-17)
+STALE_AFTER_HOURS = 36
 
-def store_picture(offers):
-    """The photo of the first store in PICTURE_STORES that has one among these offers, or None."""
+
+def stores_down() -> frozenset[str]:
+    """
+    Slugs of the stores whose site may be down, so their photos are left out: read successfully before
+    but not in the last STALE_AFTER_HOURS. Not in it: a store never read successfully (nothing says its
+    photos are broken; the footer flags it anyway), and one whose last answer was a 429 (its site answers,
+    it only asked us to slow down: CSTech, whose photos on Shopify's servers still show, 2026-12-19).
+    """
+    def compute():
+        # "Blocked: <host> answered 429 …": the message scheduler/jobs.py records for http_client's StoreBlocked
+        rows = fetch_all("""
+            SELECT s.slug FROM stores s
+            WHERE (SELECT MAX(r.finished_at) FROM scrape_runs r WHERE r.store_id = s.id AND r.status = 'success')
+                  < utcnow() - make_interval(hours => ?)
+              AND COALESCE((SELECT r.error_message FROM scrape_runs r WHERE r.store_id = s.id AND r.status <> 'running'
+                            ORDER BY r.id DESC LIMIT 1), '') NOT LIKE 'Blocked: % answered 429%'
+        """, STALE_AFTER_HOURS)
+        return frozenset(r["slug"] for r in rows)
+    return cached(("stores_down",), compute)
+
+
+def store_picture(offers: list[dict], skip: frozenset[str] = frozenset()) -> str | None:
+    """The photo of the first store in PICTURE_STORES, but not in `skip`, that has one among these offers, or None."""
     for store in PICTURE_STORES:
+        if store in skip:
+            continue
         for offer in offers:
             if offer.get("store") == store and offer.get("image"):
                 return offer["image"]
@@ -61,10 +87,10 @@ def store_picture(offers):
 
 def card_cover(row, offers=()):
     """
-    The card's picture: the edition's photo from the stores in PICTURE_STORES' order, else the game's
-    IGDB cover; None leaves it to the page (another store's photo, the game's own).
+    The card's picture: the edition's photo from the stores in PICTURE_STORES' order, leaving out the
+    stores whose site may be down (stores_down), else the game's IGDB cover; None leaves it to the page.
     """
-    picture = store_picture(offers)
+    picture = store_picture(offers, skip=stores_down())
     if picture:
         return picture
     return IGDB_COVER.format(row["cover_image_id"]) if row.get("cover_image_id") else None

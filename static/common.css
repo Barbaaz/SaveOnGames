@@ -203,6 +203,8 @@ html { scroll-padding-top: calc(var(--header-h, 0px) + .5rem); }
 .item-cover { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; background: var(--bs-secondary-bg); }
 /* a store's photo (common.js coverClass): whole, on white in both themes (most have a white background) */
 img.store-photo { object-fit: contain !important; background: #fff !important; padding: 6%; }
+/* a picture that failed (common.js): the gamepad icon, never larger than the space, on the theme's soft grey */
+img.img-missing { object-fit: scale-down !important; background: var(--bs-secondary-bg) !important; padding: 0 !important; }
 .cover-badges { position: absolute; top: .4rem; left: .4rem; right: .4rem; display: flex; justify-content: space-between;
                 gap: .25rem; pointer-events: none; }
 .cover-badges .badge { box-shadow: 0 1px 3px rgb(0 0 0 / .35); }
