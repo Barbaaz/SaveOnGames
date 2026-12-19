@@ -54,7 +54,7 @@ PICTURE_STORES = ("gaming_replay", "mega-mania", "cstech", "press_start")
 STALE_AFTER_HOURS = 36
 
 
-def stores_down():
+def stores_down() -> frozenset[str]:
     """
     Slugs of the stores whose site may be down, so their photos are left out: read successfully before
     but not in the last STALE_AFTER_HOURS. Not in it: a store never read successfully (nothing says its
@@ -74,7 +74,7 @@ def stores_down():
     return cached(("stores_down",), compute)
 
 
-def store_picture(offers, skip=frozenset()):
+def store_picture(offers: list[dict], skip: frozenset[str] = frozenset()) -> str | None:
     """The photo of the first store in PICTURE_STORES, but not in `skip`, that has one among these offers, or None."""
     for store in PICTURE_STORES:
         if store in skip:

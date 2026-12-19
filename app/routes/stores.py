@@ -7,6 +7,7 @@ from db import fetch_all
 
 bp = Blueprint("stores", __name__, url_prefix="/api")
 
+
 @bp.get("/stores")
 def list_stores():
     """

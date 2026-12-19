@@ -283,3 +283,25 @@ def test_card_picture_skips_a_store_not_read_for_36_hours(app_on_test_db):
     finally:
         c.execute("DELETE FROM scrape_runs")
         common.clear_cache()
+
+
+def test_game_page_photos_skip_a_store_whose_site_is_down(app_on_test_db):
+    """The game page's photo gallery leaves out a store whose site may be down (stores_down), as the cards
+    do: its photos would only be tiles, and a click would open the viewer on a broken address (review, 2026-12-19)."""
+    from app.services import common
+    from app.services.game_service import store_photos
+    c = app_on_test_db.conn.cursor()
+    for slug, n in (("gaming_replay", 901), ("mega-mania", 902)):
+        process_products(slug, [{**product("Gallery Down Test", n), "images": [f"https://{slug}.example/{n}.jpg"]}],
+                         full_catalog=False)
+    game_id = c.execute("SELECT game_id FROM store_products WHERE url = 'https://match.test/901'").fetchone()[0]
+    c.execute("INSERT INTO scrape_runs (store_id, started_at, finished_at, status) "
+              "SELECT id, utcnow() - make_interval(hours => 40), utcnow() - make_interval(hours => 40), 'success' "
+              "FROM stores WHERE slug = 'gaming_replay'")
+    common.clear_cache()
+    try:
+        photos = [p for edition in store_photos(game_id).values() for p in edition]
+        assert [p["store"] for p in photos] == ["mega-mania"]
+    finally:
+        c.execute("DELETE FROM scrape_runs")
+        common.clear_cache()
