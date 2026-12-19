@@ -50,22 +50,28 @@ IGDB_COVER = "https://images.igdb.com/igdb/image/upload/t_cover_big_2x/{}.jpg"
 PICTURE_STORES = ("gaming_replay", "mega-mania", "cstech", "press_start")
 
 # A store with no successful run for this long is out of date: the footer flags it (/api/stores), and
-# its photos are left out, as its site may be down (Gaming Replay answered 403 to all, 2026-12-17)
+# its photos may be left out (stores_down), as its site may be down (Gaming Replay answered 403 to all, 2026-12-17)
 STALE_AFTER_HOURS = 36
 
 
-def stale_stores():
+def stores_down():
     """
-    Slugs of the stores read successfully before but not in the last STALE_AFTER_HOURS. A store never
-    read successfully isn't in it: nothing says its photos are broken (the footer flags it anyway).
+    Slugs of the stores whose site may be down, so their photos are left out: read successfully before
+    but not in the last STALE_AFTER_HOURS. Not in it: a store never read successfully (nothing says its
+    photos are broken; the footer flags it anyway), and one whose last answer was a 429 (its site answers,
+    it only asked us to slow down: CSTech, whose photos on Shopify's servers still show, 2026-12-19).
     """
     def compute():
+        # "Blocked: <host> answered 429 …": the message scheduler/jobs.py records for http_client's StoreBlocked
         rows = fetch_all("""
-            SELECT s.slug FROM stores s JOIN scrape_runs r ON r.store_id = s.id AND r.status = 'success'
-            GROUP BY s.slug HAVING MAX(r.finished_at) < utcnow() - make_interval(hours => ?)
+            SELECT s.slug FROM stores s
+            WHERE (SELECT MAX(r.finished_at) FROM scrape_runs r WHERE r.store_id = s.id AND r.status = 'success')
+                  < utcnow() - make_interval(hours => ?)
+              AND COALESCE((SELECT r.error_message FROM scrape_runs r WHERE r.store_id = s.id AND r.status <> 'running'
+                            ORDER BY r.id DESC LIMIT 1), '') NOT LIKE 'Blocked: % answered 429%'
         """, STALE_AFTER_HOURS)
         return frozenset(r["slug"] for r in rows)
-    return cached(("stale_stores",), compute)
+    return cached(("stores_down",), compute)
 
 
 def store_picture(offers, skip=frozenset()):
@@ -82,9 +88,9 @@ def store_picture(offers, skip=frozenset()):
 def card_cover(row, offers=()):
     """
     The card's picture: the edition's photo from the stores in PICTURE_STORES' order, leaving out the
-    stores out of date (stale_stores), else the game's IGDB cover; None leaves it to the page.
+    stores whose site may be down (stores_down), else the game's IGDB cover; None leaves it to the page.
     """
-    picture = store_picture(offers, skip=stale_stores())
+    picture = store_picture(offers, skip=stores_down())
     if picture:
         return picture
     return IGDB_COVER.format(row["cover_image_id"]) if row.get("cover_image_id") else None

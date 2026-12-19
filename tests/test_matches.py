@@ -254,21 +254,27 @@ def test_card_picture_follows_the_store_order(app_on_test_db):
 def test_card_picture_skips_a_store_not_read_for_36_hours(app_on_test_db):
     """Gaming Replay answered 403 to everything from 2026-12-17 and its photos broke 1146 cards (user,
     2026-12-19): a store read before but not for 36 hours (the footer's rule) gives no photo, and the next
-    store's or IGDB's cover comes instead. A recent 429 doesn't count; a store never read keeps its photos."""
+    store's or IGDB's cover comes instead. A recent failure doesn't count; a store never read keeps its
+    photos; so does one whose last answer was a 429 (CSTech, not read since 2026-12-07): its site answers,
+    it only asked us to slow down, and its photos (on Shopify's servers) still show."""
     from app.services import common
-    from app.services.common import card_cover, stale_stores
+    from app.services.common import card_cover, stores_down
     c = app_on_test_db.conn.cursor()
-    runs = [("gaming_replay", 40, "success"), ("mega-mania", 2, "success"), ("cstech", 10, "success"), ("cstech", 1, "failed")]
-    for slug, hours_ago, status in runs:
-        c.execute("INSERT INTO scrape_runs (store_id, started_at, finished_at, status) "
-                  "SELECT id, utcnow() - make_interval(hours => ?), utcnow() - make_interval(hours => ?), ? "
-                  "FROM stores WHERE slug = ?", hours_ago, hours_ago, status, slug)
+    runs = [("gaming_replay", 40, "success", None),
+            ("gaming_replay", 1, "failed", "Blocked: www.gamingreplay.com answered 403 for https://www.gamingreplay.com/robots.txt"),
+            ("mega-mania", 10, "success", None), ("mega-mania", 1, "failed", "Read timed out"),
+            ("cstech", 300, "success", None),
+            ("cstech", 1, "failed", "Blocked: cstech.store answered 429 (Retry-After: 60) for https://cstech.store/products.json")]
+    for slug, hours_ago, status, error in runs:
+        c.execute("INSERT INTO scrape_runs (store_id, started_at, finished_at, status, error_message) "
+                  "SELECT id, utcnow() - make_interval(hours => ?), utcnow() - make_interval(hours => ?), ?, ? "
+                  "FROM stores WHERE slug = ?", hours_ago, hours_ago, status, error, slug)
     common.clear_cache()
     try:
         row = {"cover_image_id": "co1abc"}
         offer = lambda store, image: {"store": store, "image": f"https://{store}.example/{image}.jpg"}
         igdb = "https://images.igdb.com/igdb/image/upload/t_cover_big_2x/co1abc.jpg"
-        assert stale_stores() == frozenset({"gaming_replay"})
+        assert stores_down() == frozenset({"gaming_replay"})
         assert card_cover(row, [offer("gaming_replay", "g"), offer("mega-mania", "m")]) == "https://mega-mania.example/m.jpg"
         assert card_cover(row, [offer("gaming_replay", "g")]) == igdb
         assert card_cover({"cover_image_id": None}, [offer("gaming_replay", "g")]) is None
