@@ -49,10 +49,30 @@ IGDB_COVER = "https://images.igdb.com/igdb/image/upload/t_cover_big_2x/{}.jpg"
 # Whose photo a card shows, best first (user, 2026-10-13): these stores' pictures, then IGDB's cover
 PICTURE_STORES = ("gaming_replay", "mega-mania", "cstech", "press_start")
 
+# A store with no successful run for this long is out of date: the footer flags it (/api/stores), and
+# its photos are left out, as its site may be down (Gaming Replay answered 403 to all, 2026-12-17)
+STALE_AFTER_HOURS = 36
 
-def store_picture(offers):
-    """The photo of the first store in PICTURE_STORES that has one among these offers, or None."""
+
+def stale_stores():
+    """
+    Slugs of the stores read successfully before but not in the last STALE_AFTER_HOURS. A store never
+    read successfully isn't in it: nothing says its photos are broken (the footer flags it anyway).
+    """
+    def compute():
+        rows = fetch_all("""
+            SELECT s.slug FROM stores s JOIN scrape_runs r ON r.store_id = s.id AND r.status = 'success'
+            GROUP BY s.slug HAVING MAX(r.finished_at) < utcnow() - make_interval(hours => ?)
+        """, STALE_AFTER_HOURS)
+        return frozenset(r["slug"] for r in rows)
+    return cached(("stale_stores",), compute)
+
+
+def store_picture(offers, skip=frozenset()):
+    """The photo of the first store in PICTURE_STORES, but not in `skip`, that has one among these offers, or None."""
     for store in PICTURE_STORES:
+        if store in skip:
+            continue
         for offer in offers:
             if offer.get("store") == store and offer.get("image"):
                 return offer["image"]
@@ -61,10 +81,10 @@ def store_picture(offers):
 
 def card_cover(row, offers=()):
     """
-    The card's picture: the edition's photo from the stores in PICTURE_STORES' order, else the game's
-    IGDB cover; None leaves it to the page (another store's photo, the game's own).
+    The card's picture: the edition's photo from the stores in PICTURE_STORES' order, leaving out the
+    stores out of date (stale_stores), else the game's IGDB cover; None leaves it to the page.
     """
-    picture = store_picture(offers)
+    picture = store_picture(offers, skip=stale_stores())
     if picture:
         return picture
     return IGDB_COVER.format(row["cover_image_id"]) if row.get("cover_image_id") else None

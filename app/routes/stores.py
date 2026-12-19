@@ -1,14 +1,11 @@
 from flask import Blueprint, jsonify
 
+from app.services.common import STALE_AFTER_HOURS
 from app.services.genre_service import genre_counts
 from app.services.tag_service import tag_list
 from db import fetch_all
 
 bp = Blueprint("stores", __name__, url_prefix="/api")
-
-# A store not updated for this long is flagged (the daily run should keep it under 24 h)
-STALE_AFTER_HOURS = 36
-
 
 @bp.get("/stores")
 def list_stores():

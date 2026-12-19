@@ -237,7 +237,7 @@ def test_move_errors_and_access(mod):
     assert post({"product_ids": [some], "edition_id": 1}).status_code == 403
 
 
-def test_card_picture_follows_the_store_order():
+def test_card_picture_follows_the_store_order(app_on_test_db):
     """User, 2026-10-13: the stores' photos in this order (Gaming Replay, Mega Mania, CSTech, Press Start),
     IGDB's cover when none of them has one; other stores' photos are left to the page."""
     from app.services.common import card_cover
@@ -249,3 +249,31 @@ def test_card_picture_follows_the_store_order():
     igdb = "https://images.igdb.com/igdb/image/upload/t_cover_big_2x/co1abc.jpg"
     assert card_cover(row, [offer("techinn", "t")]) == igdb
     assert card_cover({"cover_image_id": None}, [offer("techinn", "t")]) is None
+
+
+def test_card_picture_skips_a_store_not_read_for_36_hours(app_on_test_db):
+    """Gaming Replay answered 403 to everything from 2026-12-17 and its photos broke 1146 cards (user,
+    2026-12-19): a store read before but not for 36 hours (the footer's rule) gives no photo, and the next
+    store's or IGDB's cover comes instead. A recent 429 doesn't count; a store never read keeps its photos."""
+    from app.services import common
+    from app.services.common import card_cover, stale_stores
+    c = app_on_test_db.conn.cursor()
+    runs = [("gaming_replay", 40, "success"), ("mega-mania", 2, "success"), ("cstech", 10, "success"), ("cstech", 1, "failed")]
+    for slug, hours_ago, status in runs:
+        c.execute("INSERT INTO scrape_runs (store_id, started_at, finished_at, status) "
+                  "SELECT id, utcnow() - make_interval(hours => ?), utcnow() - make_interval(hours => ?), ? "
+                  "FROM stores WHERE slug = ?", hours_ago, hours_ago, status, slug)
+    common.clear_cache()
+    try:
+        row = {"cover_image_id": "co1abc"}
+        offer = lambda store, image: {"store": store, "image": f"https://{store}.example/{image}.jpg"}
+        igdb = "https://images.igdb.com/igdb/image/upload/t_cover_big_2x/co1abc.jpg"
+        assert stale_stores() == frozenset({"gaming_replay"})
+        assert card_cover(row, [offer("gaming_replay", "g"), offer("mega-mania", "m")]) == "https://mega-mania.example/m.jpg"
+        assert card_cover(row, [offer("gaming_replay", "g")]) == igdb
+        assert card_cover({"cover_image_id": None}, [offer("gaming_replay", "g")]) is None
+        assert card_cover(row, [offer("gaming_replay", "g"), offer("cstech", "c")]) == "https://cstech.example/c.jpg"
+        assert card_cover(row, [offer("gaming_replay", "g"), offer("press_start", "p")]) == "https://press_start.example/p.jpg"
+    finally:
+        c.execute("DELETE FROM scrape_runs")
+        common.clear_cache()
