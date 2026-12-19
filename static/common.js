@@ -101,6 +101,26 @@ function icon(name, size = 18, { filled = false } = {}) {
         class="svg-icon">${ICONS[name]}</svg>`;
 }
 
+// A picture that fails to load (a store's site down: Gaming Replay, 2026-12-17) becomes a neutral tile with
+// the gamepad icon, in the space it took (user, 2026-12-19). Listens in the capture phase: error events don't
+// bubble. A picture the page shows again (the viewer, a listing's main photo) drops the tile once it loads.
+const MISSING_PICTURE = "data:image/svg+xml," + encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#8a8f98"
+        stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${ICONS.gamepad}</svg>`);
+document.addEventListener("error", event => {
+    const img = event.target;
+    if (img.tagName !== "IMG" || img.src === MISSING_PICTURE) return;
+    if (img.classList.contains("slide-bg")) return img.remove();    // the slider's blurred copy: nothing to blur
+    img.classList.remove("store-photo");
+    img.classList.add("img-missing");
+    for (const name of ["data-view", "role", "tabindex", "aria-label"]) img.removeAttribute(name);   // the game page's cover opens no viewer
+    img.src = MISSING_PICTURE;
+}, true);
+document.addEventListener("load", event => {
+    const img = event.target;
+    if (img.tagName === "IMG" && img.src !== MISSING_PICTURE) img.classList.remove("img-missing");
+}, true);
+
 // A user's picture (their profile picture, else a drawn figure), `size` px round
 function avatarImage(url, size = 32) {
     return url ? `<img src="${esc(url)}" alt="" class="avatar" width="${size}" height="${size}">`
