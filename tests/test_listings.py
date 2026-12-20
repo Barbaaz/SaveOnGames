@@ -186,6 +186,9 @@ def test_the_market_tab_has_one_card_per_game_across_platforms(market):
         assert cards("sort=newest") == [("Other Game", "PS5", []), ("Market Test Game", "PS4", ["PS5"])]
         assert cards("sort=price_asc") == [("Market Test Game", "PS4", ["PS5"]), ("Other Game", "PS5", [])]
         assert cards("platform=PS5&sort=price_asc") == [("Other Game", "PS5", []), ("Market Test Game", "PS5", [])]
+        # several platforms (user, 2026-12-20): only theirs in the cards
+        assert cards("platform=PS5,PS4&sort=price_asc") == [("Market Test Game", "PS4", ["PS5"]), ("Other Game", "PS5", [])]
+        assert cards("platform=PS4,Switch&sort=price_asc") == [("Market Test Game", "PS4", [])]
         assert client.get("/api/listings?per_page=1").get_json()["total"] == 2
     finally:
         c.execute("DELETE FROM listing_photos")

@@ -1,6 +1,6 @@
 from flask import Blueprint, jsonify
 
-from app.routes.params import int_arg, page_args, text_arg
+from app.routes.params import int_arg, page_args, platforms_arg, text_arg
 from app.services import price_service, release_service
 
 bp = Blueprint("prices", __name__, url_prefix="/api")
@@ -11,7 +11,7 @@ def featured_discounts():
     return jsonify(price_service.featured_discounts(
         limit=int_arg("limit", 12, minimum=1, maximum=50),
         min_percent=int_arg("min_percent", 10, minimum=0, maximum=100),
-        platform=text_arg("platform"),
+        platforms=platforms_arg(),
     ))
 
 
@@ -21,24 +21,24 @@ def best_store_deals():
     return jsonify(price_service.best_store_deals(
         limit=int_arg("limit", 12, minimum=1, maximum=50),
         min_percent=int_arg("min_percent", 15, minimum=1, maximum=100),
-        platform=text_arg("platform"),
+        platforms=platforms_arg(),
     ))
 
 
 @bp.get("/preorders")
 def preorders():
-    """Pre-order games, one group per edition, soonest release first."""
-    platform = text_arg("platform")
+    """Pre-order games, one group per edition, soonest release first; platform=PS5,Switch: only theirs."""
+    platforms = platforms_arg()
     groups = release_service.preorders()
-    return jsonify([g for g in groups if not platform or g["console"] == platform])
+    return jsonify([g for g in groups if not platforms or g["console"] in platforms])
 
 
 @bp.get("/releases")
 def upcoming_releases():
-    """Games coming out from today on, one card per game, by release date."""
-    platform = text_arg("platform")
+    """Games coming out from today on, one card per game, by release date; platform=PS5,Switch: only theirs."""
+    platforms = platforms_arg()
     games = release_service.upcoming_releases()
-    return jsonify([g for g in games if not platform or g["console"] == platform])
+    return jsonify([g for g in games if not platforms or g["console"] in platforms])
 
 
 @bp.get("/releases/recent")

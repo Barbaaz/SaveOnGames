@@ -14,7 +14,6 @@ const STRINGS = {
         search_suggestions: "Sugestões",
         search_suggest_from: "desde {price}",
         search_suggest_all: "Ver todos os resultados para «{q}»",
-        all_platforms: "Todas as plataformas",
         platform: "Plataforma",
         search: "Pesquisar",
         no_results: "Nenhum jogo encontrado.",
@@ -57,6 +56,8 @@ const STRINGS = {
         empty_catalog: "Sem jogos em stock para esta plataforma.",
         empty_special: "Sem edições especiais em stock para esta plataforma.",
         empty_platform: "Nada para esta plataforma.",
+        empty_platforms: "Nada para estas plataformas.",
+        chip_used_price: "{price} usado",
         vs_other_stores: "−{saving}",
         vs_other_stores_hint: "{percent}% mais barato do que a loja seguinte",
 
@@ -1003,7 +1004,6 @@ const STRINGS = {
         search_suggestions: "Suggestions",
         search_suggest_from: "from {price}",
         search_suggest_all: "See all results for “{q}”",
-        all_platforms: "All platforms",
         platform: "Platform",
         search: "Search",
         no_results: "No games found.",
@@ -1045,6 +1045,8 @@ const STRINGS = {
         empty_catalog: "No games in stock for this platform.",
         empty_special: "No special editions in stock for this platform.",
         empty_platform: "Nothing for this platform.",
+        empty_platforms: "Nothing for these platforms.",
+        chip_used_price: "{price} used",
         vs_other_stores: "−{saving}",
         vs_other_stores_hint: "{percent}% cheaper than the next store",
 

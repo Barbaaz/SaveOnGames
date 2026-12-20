@@ -42,21 +42,29 @@ def attach_store_offers(items):
     return mark_review_scores(mark_historical_lows(items))
 
 
-def featured_discounts(limit=12, min_percent=10, platform=None):
+def platform_filter(platforms: list[str] | None) -> tuple[str, list[str]]:
+    """SQL and parameters keeping the chosen platforms (`p`: the platforms table); none chosen: every one."""
+    if not platforms:
+        return "TRUE", []
+    return f"p.code IN ({placeholders(platforms)})", list(platforms)
+
+
+def featured_discounts(limit: int = 12, min_percent: int = 10, platforms: list[str] | None = None) -> list[dict]:
     """
     Front page: the biggest real discounts, one offer per game edition (the cheapest),
-    new copies in stock only, optionally for one platform (so a filtered list still has
-    `limit` games). Cached for a few minutes.
+    new copies in stock only, optionally for some platforms (so a filtered list still has
+    `limit` games; several at once, user 2026-12-20). Cached for a few minutes, per set of platforms.
     """
     def compute():
-        rows = _featured_discounts(limit, min_percent, platform)
+        rows = _featured_discounts(limit, min_percent, platforms)
         for r in rows:
             r["same"] = same_card(r)          # the same game's discount on another platform: one card
         return attach_store_offers(rows)
-    return cached(("featured", limit, min_percent, platform), compute)
+    return cached(("featured", limit, min_percent, tuple(sorted(platforms or []))), compute)
 
 
-def _featured_discounts(limit, min_percent, platform):
+def _featured_discounts(limit: int, min_percent: int, platforms: list[str] | None) -> list[dict]:
+    on_platforms, platform_params = platform_filter(platforms)
     return fetch_all(
         f"""
         WITH ranked AS (
@@ -72,15 +80,16 @@ def _featured_discounts(limit, min_percent, platform):
         JOIN games g ON g.id = o.game_id
         JOIN platforms p ON p.id = g.platform_id
         JOIN game_editions e ON e.id = o.edition_id
-        WHERE o.rn = 1 AND (? IS NULL OR p.code = ?) AND g.kind = 'game'
+        WHERE o.rn = 1 AND {on_platforms} AND g.kind = 'game'
         ORDER BY o.discount_percent DESC, o.price, o.store_product_id
         LIMIT {int(limit)}
         """,
-        min_percent, platform, platform,
+        min_percent, *platform_params,
     )
 
 
-def best_store_deals(limit=12, min_percent=15, max_percent=60, platform=None):
+def best_store_deals(limit: int = 12, min_percent: int = 15, max_percent: int = 60,
+                     platforms: list[str] | None = None) -> list[dict]:
     """
     Front page while there are no real discounts yet: editions where the cheapest store is
     clearly cheaper than the next cheapest store, same day, new copies in stock.
@@ -88,11 +97,12 @@ def best_store_deals(limit=12, min_percent=15, max_percent=60, platform=None):
     Gaps above max_percent are left out: they're more often two different products matched
     together than a real bargain.
     """
-    return cached(("deals", limit, min_percent, max_percent, platform),
-                  lambda: attach_store_offers(_best_store_deals(limit, min_percent, max_percent, platform)))
+    return cached(("deals", limit, min_percent, max_percent, tuple(sorted(platforms or []))),
+                  lambda: attach_store_offers(_best_store_deals(limit, min_percent, max_percent, platforms)))
 
 
-def _best_store_deals(limit, min_percent, max_percent, platform):
+def _best_store_deals(limit: int, min_percent: int, max_percent: int, platforms: list[str] | None) -> list[dict]:
+    on_platforms, platform_params = platform_filter(platforms)
     return fetch_all(
         f"""
         WITH offers AS (
@@ -128,7 +138,7 @@ def _best_store_deals(limit, min_percent, max_percent, platform):
             JOIN store_products sp ON sp.id = gap.offer_id
             JOIN games g ON g.id = sp.game_id
             JOIN platforms p ON p.id = g.platform_id
-            WHERE gap.savings_percent BETWEEN ? AND ? AND (? IS NULL OR p.code = ?) AND g.kind = 'game'
+            WHERE gap.savings_percent BETWEEN ? AND ? AND {on_platforms} AND g.kind = 'game'
         )
         SELECT g.title, g.title_en, g.cover_image_id, p.code AS platform, p.name AS platform_name, e.name AS edition, e.edition_key,
                sp.id AS offer_id, sp.game_id, sp.edition_id, s.slug AS store, s.name AS store_name,
@@ -146,7 +156,7 @@ def _best_store_deals(limit, min_percent, max_percent, platform):
         ORDER BY savings DESC, gap.savings_percent DESC, gap.offer_id
         LIMIT {int(limit)}
         """,
-        min_percent, max_percent, platform, platform,
+        min_percent, max_percent, *platform_params,
     )
 
 
