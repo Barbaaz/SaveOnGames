@@ -186,7 +186,6 @@ html { scroll-padding-top: calc(var(--header-h, 0px) + .5rem); }
 .chip-btn[aria-pressed="true"] { background: var(--bs-emphasis-color); border-color: var(--bs-emphasis-color); color: var(--bs-body-bg); }
 .chip-btn:focus-visible { outline: 2px solid var(--bs-primary); outline-offset: 2px; }
 .chip-select { width: auto; border-radius: 999px; font-weight: 600; font-size: .85rem; padding-block: .3rem; }
-.chip-select.chosen { background-color: var(--bs-emphasis-color); color: var(--bs-body-bg); border-color: var(--bs-emphasis-color); }
 
 /* Phones: tabs in one row that scrolls sideways (home page, /admin), not several rows */
 @media (max-width: 767.98px) {

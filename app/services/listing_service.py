@@ -100,13 +100,15 @@ def get_listing(listing_id, viewer_id=None):
         return as_dicts([listing])[0]
 
 
-def browse(platform=None, sort="newest", page=1, per_page=48, kind=None):
+def browse(platforms: list[str] | None = None, sort: str = "newest", page: int = 1, per_page: int = 48,
+           kind: str | None = None) -> dict:
     """
     The market tab: one card per game and edition users sell, across platforms (user, 2026-10-14:
     every list, like the catalogue): the platform with the newest listing (or the cheapest copy) is
     the card, the others its `alternatives` (platform chips). Each platform's group has its active
     listings, cheapest first. Cards with the newest listing first, or by their cheapest price; paged
     by card. kind: "game", "hardware" (consoles: core/hardware.py) or None for both.
+    platforms: only these platforms' copies (several at once, user 2026-12-20); none = every platform.
     """
     used = (select(Listing.edition_id, func.min(Listing.price).label("min_price"),
                    func.max(Listing.created_at).label("newest"))
@@ -117,8 +119,8 @@ def browse(platform=None, sort="newest", page=1, per_page=48, kind=None):
     editions = (select(GameEdition, Game, Platform, used.c.min_price, used.c.newest, card.label("card_key"))
                 .join(used, used.c.edition_id == GameEdition.id)
                 .join(Game, Game.id == GameEdition.game_id).join(Platform, Platform.id == Game.platform_id))
-    if platform:
-        editions = editions.where(Platform.code == platform)
+    if platforms:
+        editions = editions.where(Platform.code.in_(platforms))
     if kind == "game":
         editions = editions.where(Game.kind == "game")
     elif kind == "hardware":

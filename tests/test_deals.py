@@ -66,8 +66,9 @@ def test_deal_lists_every_store_in_stock(deals):
 
 def test_platform_filter(deals, app_on_test_db):
     common.clear_cache()
-    assert price_service.best_store_deals(platform="PS5")
-    assert price_service.best_store_deals(platform="PC") == []
+    assert price_service.best_store_deals(platforms=["PS5"])
+    assert price_service.best_store_deals(platforms=["PC", "PS5"])
+    assert price_service.best_store_deals(platforms=["PC", "Switch"]) == []
 
 
 def test_catalog_only_in_stock_and_special_editions(deals, app_on_test_db):
@@ -103,3 +104,34 @@ def test_catalog_only_in_stock_and_special_editions(deals, app_on_test_db):
 def test_sold_out_offers_are_not_compared(deals):
     # without the sold-out 10 €, it's 40 € vs 41 €: not a deal
     assert "cheapest sold out" not in deals
+
+
+def test_featured_discounts_for_several_platforms(app_on_test_db):
+    """User, 2026-12-20: Melhores preços for several platforms at once; the cache keeps each choice apart and
+    the same platforms in another order are the same choice. Each game has a real discount (59.99 € for 40
+    days, 39.99 € since 2 days ago: tests/test_discount_view.py)."""
+    common.clear_cache()
+    c = app_on_test_db.conn.cursor()
+    try:
+        for platform in ("PS5", "Switch", "PC"):
+            platform_id = c.execute("SELECT id FROM platforms WHERE code = ?", platform).fetchone()[0]
+            game_id = c.execute("INSERT INTO games (platform_id, title, normalized_title) VALUES (?, ?, ?) RETURNING id",
+                                platform_id, f"Disc {platform}", f"disc {platform.lower()}").fetchone()[0]
+            edition_id = c.execute("INSERT INTO game_editions (game_id, edition_key, name) VALUES (?, '', 'Standard') "
+                                   "RETURNING id", game_id).fetchone()[0]
+            sp_id = c.execute(
+                "INSERT INTO store_products (store_id, game_id, edition_id, platform_id, url, external_name) "
+                "SELECT id, ?, ?, ?, ?, ? FROM stores WHERE slug = 'mega-mania' RETURNING id",
+                game_id, edition_id, platform_id, f"https://example.test/disc/{platform}", f"Disc {platform}").fetchone()[0]
+            for price, days_ago in ((59.99, 40), (39.99, 2)):
+                c.execute("INSERT INTO price_snapshots (store_product_id, price, in_stock, scraped_at) "
+                          "VALUES (?, ?, true, utcnow() - make_interval(days => ?))", sp_id, price, days_ago)
+        titles = lambda platforms: sorted(d["title"] for d in price_service.featured_discounts(platforms=platforms))
+        assert titles(["PS5", "Switch"]) == ["Disc PS5", "Disc Switch"]
+        assert titles(["Switch", "PS5"]) == ["Disc PS5", "Disc Switch"]
+        assert titles(["PC"]) == ["Disc PC"]
+        assert titles(None) == ["Disc PC", "Disc PS5", "Disc Switch"]
+    finally:
+        for table in ("price_snapshots", "store_products", "game_editions", "games"):
+            c.execute(f"DELETE FROM {table}")
+        common.clear_cache()

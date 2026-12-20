@@ -6,7 +6,7 @@ New listings and new photos are sent as multipart/form-data (fields + "photos" f
 from flask import Blueprint, jsonify, request
 
 from app.routes.auth import current_user, login_required
-from app.routes.params import choice_arg, int_arg, text_arg
+from app.routes.params import choice_arg, int_arg, platforms_arg, text_arg
 from app.services import collection_service, igdb_game_service, listing_service
 from app.services.igdb_game_service import IGDBGameError
 from app.services.listing_service import ListingError
@@ -27,14 +27,14 @@ def uploaded_photos():
 def for_game_or_all():
     """
     /api/listings?game_id=12: that game's listings everyone can see (a list).
-    /api/listings?platform=PS5&sort=newest|price_asc|price_desc&page=1&per_page=48&kind=game|hardware: every
+    /api/listings?platform=PS5,Switch&sort=newest|price_asc|price_desc&page=1&per_page=48&kind=game|hardware: every
     active listing, paged (the market tab); kind: only games, or only consoles.
     """
     game_id = int_arg("game_id", None, minimum=1)
     if game_id:
         return jsonify(listing_service.listings_for_game(game_id))
     return jsonify(listing_service.browse(
-        text_arg("platform"), choice_arg("sort", "newest", listing_service.BROWSE_SORTS),
+        platforms_arg(), choice_arg("sort", "newest", listing_service.BROWSE_SORTS),
         int_arg("page", 1, minimum=1), int_arg("per_page", 48, minimum=1, maximum=100),
         kind=text_arg("kind") if text_arg("kind") in ("game", "hardware") else None,
     ))
