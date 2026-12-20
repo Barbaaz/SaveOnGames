@@ -88,6 +88,13 @@ def test_one_card_per_game_and_platform_merged_by_game(releases):
     assert all(g["offers"] and g["release_date"] == SOON.isoformat() and not g["date_is_estimate"] for g in big)
 
 
+def test_the_routes_take_several_platforms(releases, web_client):
+    """platform=Switch2,PC (user, 2026-12-20): the games of any of them."""
+    consoles = lambda path: {g["console"] for g in web_client.get(path).get_json()}
+    assert consoles("/api/preorders?platform=Switch2,PC") == {"Switch2", "PC"}
+    assert consoles("/api/releases?platform=PS5,PC") == {"PS5", "PC"}
+
+
 def test_most_anticipated_numbers_and_only_upcoming(releases):
     by_name = {g["name"]: g for g in releases}
     assert by_name["Big Game"]["hypes"] == 500 and by_name["Small Game"]["hypes"] == 0
