@@ -22,8 +22,7 @@ function handleSearch(event) {
 // pressing one shows that platform's offers, cover and ☆ menu. again(group): the card for another
 // platform, made the way the caller made this one (its badges)
 function makeCard(group, { coverBadge = "", extraLine = null, again = null } = {}) {
-    // in stock first, then cheapest
-    const offers = [...group.offers].sort((a, b) => (b.in_stock - a.in_stock) || (a.price - b.price));
+    const offers = sortedOffers(group);
     const best = offers[0];
     const gameUrl = `/game/${group.game_id}`;
 
@@ -73,6 +72,18 @@ function makeCard(group, { coverBadge = "", extraLine = null, again = null } = {
     return col;
 }
 
+// A card's offers as it shows them: in stock first, then cheapest (the first is the price shown large)
+function sortedOffers(group) {
+    return [...(group.offers || [])].sort((a, b) => (b.in_stock - a.in_stock) || (a.price - b.price));
+}
+
+// A platform chip's price (user, 2026-12-20: compare a game's versions without pressing each chip): the price
+// the card shows large when that chip is on, its best store offer; else its cheapest used copy (the catalogue's
+// `used`, the Usados tab's listings, cheapest first); null when there is none
+function chipPrice(group) {
+    return sortedOffers(group)[0]?.price ?? group.used?.price ?? group.listings?.[0]?.price ?? null;
+}
+
 function platformLine(group) {
     const reviews = group.review_count
         ? `<span title="${esc(t("review_score_hint", { count: group.review_count }))}">${fmtNumber(group.review_score)}/10 (${group.review_count})</span>` : "";
@@ -82,8 +93,11 @@ function platformLine(group) {
     }
     const chips = all.map((g, i) => {
         const on = g.edition_id === group.edition_id;
+        const price = chipPrice(g);
+        const amount = price === null ? "" : eur.format(price);
         return `<button type="button" class="btn btn-sm platform-chip ${on ? "btn-primary" : "btn-secondary"}" data-platform-index="${i}"
-            aria-pressed="${on}" title="${esc(g.platform_name)}">${esc(PLATFORM_SHORT[g.console] || g.platform_name)}</button>`;
+            aria-pressed="${on}" title="${esc(amount ? `${g.platform_name} · ${amount}` : g.platform_name)}">${
+            esc(PLATFORM_SHORT[g.console] || g.platform_name)}${amount ? ` <span class="chip-price">${esc(amount)}</span>` : ""}</button>`;
     }).join("");
     return `<div class="platform-chips d-flex flex-wrap gap-1" role="group" aria-label="${esc(t("platforms"))}">${chips}</div>
         ${reviews ? `<div class="text-body-secondary small">${reviews}</div>` : ""}`;
