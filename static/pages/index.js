@@ -547,7 +547,12 @@ function setPageUrl(url) {
     save("lastListPage", url, "sessionStorage");
 }
 
+// Each tab or platform choice is a run; only the latest run's answer reaches the screen (several platform chips
+// pressed in a row: a slower answer for an earlier choice must not replace the latest one, user 2026-12-20)
+let frontRun = 0;
+
 async function selectFrontTab(tab) {
+    const run = ++frontRun;
     frontTab = tab;
     frontShown[tab] = SHOW_STEP;
     save("frontTab", tab);
@@ -565,21 +570,19 @@ async function selectFrontTab(tab) {
         document.getElementById("front-content").innerHTML = "";
         document.getElementById("front-empty").classList.add("d-none");
         document.getElementById("front-loading").classList.remove("d-none");
+        let data;
         try {
-            if (config.load) {
-                frontData[tab] = await config.load(platform);
-                frontDataPlatform[tab] = platform;
-            } else {
-                const url = typeof config.url === "function" ? config.url() : config.url;
-                frontData[tab] = await fetch(url).then(r => r.json());
-            }
+            const url = typeof config.url === "function" ? config.url() : config.url;
+            data = config.load ? await config.load(platform) : await fetch(url).then(r => r.json());
         } catch (e) {
             console.error("Erro a carregar", tab, e);
-            frontData[tab] = [];
+            data = [];
         }
-        document.getElementById("front-loading").classList.add("d-none");
-        if (tab !== frontTab) return;   // the visitor switched tabs while this was loading
+        if (run !== frontRun) return;   // the visitor chose another tab or platforms while this was loading
+        frontData[tab] = data;
+        if (config.load) frontDataPlatform[tab] = platform;
     }
+    document.getElementById("front-loading").classList.add("d-none");     // also when a later choice was quicker
 
     // Address bar: /?tab=… (+ &page=… on catalogue pages), not while a search is on screen
     if (!document.getElementById("q").value.trim()) {
@@ -874,13 +877,15 @@ document.querySelectorAll("[data-tab]").forEach(b => b.addEventListener("click",
     selectFrontTab(b.dataset.tab);
 }));
 
-let isSearching = false;
+// Each search is a run; only the latest one's answer is shown (a platform pressed while results load searches
+// again with it, user 2026-12-20)
+let searchRun = 0;
 
 // Search: editions in stock whose title has every word, 48 per page, with the same store
 // filter, sort and page buttons as the catalogue (served by /api/games/catalog?q=…)
 async function search(page = 1) {
     const query = document.getElementById("q").value.trim();
-    if (isSearching) return;
+    const run = ++searchRun;
 
     // Empty search: back to the front page with the featured discounts
     if (!query) {
@@ -894,7 +899,7 @@ async function search(page = 1) {
         return;
     }
 
-    isSearching = true;
+    hasSearched = true;     // the search is on screen: a platform pressed now searches again
     showFront(false);
     setSectionHead(t("search_title", { q: query }));
 
@@ -907,8 +912,8 @@ async function search(page = 1) {
     try {
         const params = catalogParams(page, platformParam(), { q: query });
         const data = await fetch(`/api/games/catalog?${params}`).then(r => r.json());
+        if (run !== searchRun) return;      // a newer search (words, page or platforms) is on its way
         currentData = { ...data, query };
-        hasSearched = true;
         setSectionHead(t("search_title", { q: query }), t("search_results", { count: data.total }));
         renderSearch();
         if (page > 1) document.getElementById("results").scrollIntoView({ block: "start" });
@@ -916,8 +921,7 @@ async function search(page = 1) {
         console.error("Erro na pesquisa:", err);
     }
 
-    document.getElementById("loading").classList.add("d-none");
-    isSearching = false;
+    if (run === searchRun) document.getElementById("loading").classList.add("d-none");
 }
 
 function renderSearch() {
