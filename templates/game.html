@@ -64,7 +64,7 @@
                    padding: 1.15rem 1.2rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
         .buy-label { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--bs-secondary-color); margin-bottom: .4rem; }
         .best-price { font-size: 2.2rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; font-variant-numeric: tabular-nums; }
-        .buy-box .offer-row { padding: .6rem .8rem; gap: .55rem; font-size: .92rem; }
+        .buy-box .offer-row { padding: .6rem .8rem; column-gap: .55rem; font-size: .92rem; }
         .buy-box .offer-row .stock { font-size: .82rem; }
         .cover-thumbs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .4rem; margin-top: .6rem; }
         .cover-thumbs img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: .5rem; }
@@ -92,23 +92,26 @@
         }
         .back-link { font-size: .9rem; font-weight: 600; text-decoration: none; color: var(--bs-secondary-color); }
         .back-link:hover { color: var(--bs-emphasis-color); }
-        /* An edition's stores: one row each (stock dot, store, stock, price), the whole row opens the store */
+        /* An edition's stores, in the buy box: one row each, the whole row opens the store. The stock goes under
+           the store's name and a real discount's "was" price and badge above the price, so a row fits the box
+           (310 px wide at 992-1199 px) even with a long name, a discount and "Pré-reserva" (user, 2026-12-09 and
+           2026-12-20: Mega Mania's row spilled over its right edge). The store's name wraps only past its longest word. */
         .offer-rows { border: 1px solid var(--bs-border-color); border-radius: .875rem; overflow: hidden; background: var(--bs-body-bg); }
-        .offer-row { display: flex; align-items: center; gap: .75rem; padding: .75rem 1.1rem; color: var(--bs-body-color); text-decoration: none; }
+        .offer-row { display: grid; grid-template-columns: auto minmax(min-content, 1fr) min-content auto;
+                     grid-template-areas: "dot store price go" "dot stock price go"; align-items: center; column-gap: .75rem;
+                     padding: .75rem 1.1rem; color: var(--bs-body-color); text-decoration: none; }
         .offer-row + .offer-row { border-top: 1px solid var(--bs-border-color); }
         .offer-row:hover { background: var(--bs-tertiary-bg); color: var(--bs-body-color); }
-        .offer-row .dot { width: 8px; height: 8px; border-radius: 50%; background: #1f9d5c; flex: none; }
+        .offer-row .dot { grid-area: dot; width: 8px; height: 8px; border-radius: 50%; background: #1f9d5c; }
         .offer-row.out .dot { background: var(--bs-secondary-color); opacity: .5; }
-        .offer-row .store { flex: 1 0 auto; font-weight: 500; }      /* never shrinks under its name: the price wraps */
-        .offer-row .stock { color: var(--bs-secondary-color); font-size: .9rem; white-space: nowrap; }
-        /* a real discount's "was" price and badge go above the price when the row is narrow (the buy box,
-           a phone): the price itself never breaks (user, 2026-12-09: the box spilled over its right edge) */
-        .offer-row .price { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap;
+        .offer-row .store { grid-area: store; align-self: end; font-weight: 500; }
+        .offer-row .stock { grid-area: stock; align-self: start; color: var(--bs-secondary-color); font-size: .9rem; white-space: nowrap; }
+        .offer-row .price { grid-area: price; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap;
                             display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: .15rem .3rem; }
         .offer-row .was { display: inline-flex; align-items: center; gap: .3rem; }
         .offer-row.out .price { color: var(--bs-secondary-color); }
-        .offer-row .go { color: var(--bs-secondary-color); font-size: .85rem; }
-        @media (max-width: 575.98px) { .offer-row { padding-inline: .8rem; gap: .5rem; } .offer-row .stock { font-size: .8rem; } }
+        .offer-row .go { grid-area: go; color: var(--bs-secondary-color); font-size: .85rem; }
+        @media (max-width: 575.98px) { .offer-row { padding-inline: .8rem; column-gap: .5rem; } .offer-row .stock { font-size: .8rem; } }
         .gp.no-cover .gp-top { grid-template-columns: minmax(0, 1fr); }
         .game-cover { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; background: var(--bs-secondary-bg); border-radius: .875rem;
                       box-shadow: 0 12px 30px rgb(20 23 31 / .18); }
