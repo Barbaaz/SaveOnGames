@@ -181,7 +181,7 @@ let filtersOpen = false;
 function extraFilters() {
     // the platform too (user, 2026-10-13: a refresh, as after a merge, stays on it); the consoles tab has no
     // game filters (category, tags, PEGI)
-    const platform = ["platform", document.getElementById("consoleFilter").value];
+    const platform = ["platform", platformParam()];
     if (onHardwareTab()) return [platform, ["store", catalogStore]];
     return [platform, ["store", catalogStore], ["genre", catalogGenre], ["tags", catalogTag], ["pegi", catalogPegi]];
 }
@@ -223,7 +223,8 @@ function listUrl(params, page = 1) {
     const query = new URLSearchParams(params);
     if (page > 1) query.set("page", page);
     for (const [name, value] of extraFilters()) if (value) query.set(name, value);
-    return `/browse?${query}`;
+    // platform=PS5,Switch and tags=coop,horror read as typed: a comma needs no escaping in an address
+    return `/browse?${String(query).replace(/%2C/gi, ",")}`;
 }
 
 // « Anterior  1 … 4 5 [6] 7 8 … 75  Seguinte »  (solid buttons, current page in blue). Each "…" is a button
@@ -544,7 +545,7 @@ async function selectFrontTab(tab) {
     });
 
     const config = FRONT_TABS[tab];
-    const platform = document.getElementById("consoleFilter").value;
+    const platform = platformParam();
     const stale = config.platformAware && frontDataPlatform[tab] !== platform;
     if (!frontData[tab] || stale) {
         document.getElementById("front-content").innerHTML = "";
@@ -595,14 +596,17 @@ function renderFront() {
         return;
     }
 
-    const selected = document.getElementById("consoleFilter").value;
-    let items = (frontData[frontTab] || []).filter(i => !selected || (i.console || i.platform) === selected);
+    const chosen = chosenPlatforms;
+    let items = (frontData[frontTab] || []).filter(i => !chosen.length || chosen.includes(i.console || i.platform));
+    // nothing for the chosen platforms, though the tab has games: say so (one platform, or several)
+    const emptyText = () => chosen.length && frontData[frontTab]?.length
+        ? t(chosen.length > 1 ? "empty_platforms" : "empty_platform") : t(config.empty);
     if (config.merge) items = mergePlatforms(items);
 
     // Lançamentos draws all of them its own way (most anticipated, calendar)
     if (config.whole) {
         if (items.length) content.appendChild(config.render(items));
-        empty.textContent = selected && frontData[frontTab]?.length ? t("empty_platform") : t(config.empty);
+        empty.textContent = emptyText();
         empty.classList.toggle("d-none", items.length > 0);
         return;
     }
@@ -623,7 +627,7 @@ function renderFront() {
         content.appendChild(more);
     }
 
-    empty.textContent = selected && frontData[frontTab]?.length ? t("empty_platform") : t(FRONT_TABS[frontTab].empty);
+    empty.textContent = emptyText();
     empty.classList.toggle("d-none", items.length > 0);
 }
 
@@ -887,7 +891,7 @@ async function search(page = 1) {
     setPageUrl(listUrl({ q: query }, page));
 
     try {
-        const params = catalogParams(page, document.getElementById("consoleFilter").value, { q: query });
+        const params = catalogParams(page, platformParam(), { q: query });
         const data = await fetch(`/api/games/catalog?${params}`).then(r => r.json());
         currentData = { ...data, query };
         hasSearched = true;
@@ -912,13 +916,14 @@ function renderSearch() {
     if (found || filtered) container.appendChild(renderCatalog(currentData, p => search(p)));
 }
 
-document.getElementById("consoleFilter").addEventListener("change", () => {
+// A new choice of platforms: the search again, or the tab. Platform-aware tabs ask the server again (page 1);
+// the others filter what they already have
+function platformsChanged() {
     if (hasSearched) return search(1);
-    // Platform-aware tabs ask the server again; the others filter what they already have
     if (FRONT_TABS[frontTab].platformAware) return selectFrontTab(frontTab);
     renderFront();
     setPageUrl(listUrl({ tab: frontTab }));
-});
+}
 
 // Platforms, store names, categories and tags come from the API, so new ones appear without editing this page
 async function loadFilters() {
@@ -931,12 +936,10 @@ async function loadFilters() {
         ]);
         genres = genreList;
         tags = tagList;
-        const select = document.getElementById("consoleFilter");
-        platforms.forEach(p => select.add(new Option(p.name, p.code)));
-        // /?…&platform=PS5: the platform the address names, when it's one of ours
-        const fromUrl = startParams.get("platform");
-        if (platforms.some(p => p.code === fromUrl)) select.value = fromUrl;
-        renderPlatformPicker(platforms);
+        allPlatforms = platforms;
+        // /browse?…&platform=PS5,Switch: the platforms the address names that are ours (an old link names one)
+        chosenPlatforms = pickerOrder((startParams.get("platform") || "").split(","));
+        renderPlatformPicker();
         storeList.forEach(s => stores[s.slug] = s);
         renderStoreStatus(storeList);
     } catch (e) {
@@ -944,40 +947,53 @@ async function loadFilters() {
     }
 }
 
-// The platform filter: the current platforms as chips ("Todas" first), the older ones in an "Outras"
-// list; both set #consoleFilter, which the rest of the page reads
+// The platform filter, several at once (user, 2026-12-20): the current platforms as chips ("Todas" first, on
+// when none is chosen), the older ones in an "Outras" list; a chosen older one becomes a chip after them.
+// chosenPlatforms holds the choice, which the rest of the page reads through platformParam()
 const MAIN_PLATFORMS = ["PS5", "PS4", "Switch2", "Switch", "XboxSeries", "XboxOne", "PC"];
+let allPlatforms = [];          // /api/platforms: {code, name}
+let chosenPlatforms = [];       // codes, in the picker's order (pickerOrder)
 
-function renderPlatformPicker(platforms) {
-    const filter = document.getElementById("consoleFilter");
-    const main = MAIN_PLATFORMS.map(code => platforms.find(p => p.code === code)).filter(Boolean);
-    const others = platforms.filter(p => !MAIN_PLATFORMS.includes(p.code));
-    const chips = document.getElementById("platform-chips");
-    chips.innerHTML = [{ code: "", name: t("all_short") }, ...main].map(p => `
-        <button type="button" class="chip-btn" data-platform="${esc(p.code)}" title="${esc(p.name)}"
-            aria-pressed="false">${esc(p.code ? PLATFORM_SHORT[p.code] || p.name : p.name)}</button>`).join("");
-    const more = document.getElementById("more-platforms");
-    more.innerHTML = `<option value="">${esc(t("more_platforms"))}</option>`
-        + others.map(p => `<option value="${esc(p.code)}">${esc(p.name)}</option>`).join("");
-    more.classList.toggle("d-none", !others.length);
-
-    const choose = code => {
-        filter.value = code;
-        filter.dispatchEvent(new Event("change"));
-        markPlatform();
-    };
-    chips.querySelectorAll("[data-platform]").forEach(b => b.onclick = () => choose(b.dataset.platform));
-    more.onchange = () => choose(more.value);
-    markPlatform();
+// "PS5,Switch" for the API and the address; "" = every platform
+function platformParam() {
+    return chosenPlatforms.join(",");
 }
 
-function markPlatform() {
-    const code = document.getElementById("consoleFilter").value;
-    document.querySelectorAll("#platform-chips [data-platform]").forEach(b => b.setAttribute("aria-pressed", b.dataset.platform === code));
+// The known codes among `codes`, in the picker's order: the main platforms, then the others as the API lists them
+function pickerOrder(codes) {
+    const order = [...MAIN_PLATFORMS, ...allPlatforms.map(p => p.code).filter(code => !MAIN_PLATFORMS.includes(code))];
+    return order.filter(code => codes.includes(code) && allPlatforms.some(p => p.code === code));
+}
+
+function renderPlatformPicker() {
+    const main = MAIN_PLATFORMS.map(code => allPlatforms.find(p => p.code === code)).filter(Boolean);
+    const others = allPlatforms.filter(p => !MAIN_PLATFORMS.includes(p.code));
+    const chips = document.getElementById("platform-chips");
+    chips.innerHTML = [{ code: "", name: t("all_short") }, ...main, ...others.filter(p => chosenPlatforms.includes(p.code))]
+        .map(p => `
+        <button type="button" class="chip-btn" data-platform="${esc(p.code)}" title="${esc(p.name)}"
+            aria-pressed="${p.code ? chosenPlatforms.includes(p.code) : !chosenPlatforms.length}">${esc(p.code ? PLATFORM_SHORT[p.code] || p.name : p.name)}</button>`).join("");
+    const left = others.filter(p => !chosenPlatforms.includes(p.code));
     const more = document.getElementById("more-platforms");
-    const isOther = Boolean(code) && !MAIN_PLATFORMS.includes(code);
-    more.value = isOther ? code : "";
-    more.classList.toggle("chosen", isOther);
+    more.innerHTML = `<option value="">${esc(t("more_platforms"))}</option>`
+        + left.map(p => `<option value="${esc(p.code)}">${esc(p.name)}</option>`).join("");
+    more.classList.toggle("d-none", !left.length);
+
+    // a new choice draws the picker again; the focus stays where it was (the chip, else "Todas", or the list)
+    const choose = (codes, focusCode) => {
+        chosenPlatforms = pickerOrder(codes);
+        renderPlatformPicker();
+        if (focusCode !== undefined) {
+            (chips.querySelector(`[data-platform="${CSS.escape(focusCode)}"]`) || chips.querySelector('[data-platform=""]')).focus();
+        }
+        platformsChanged();
+    };
+    chips.querySelectorAll("[data-platform]").forEach(b => b.onclick = () => {
+        const code = b.dataset.platform;
+        if (!code) return choose([], "");
+        choose(chosenPlatforms.includes(code) ? chosenPlatforms.filter(c => c !== code) : [...chosenPlatforms, code], code);
+    });
+    more.onchange = () => { if (more.value) choose([...chosenPlatforms, more.value]); };
 }
 
 // The title over the cards: the open section and a line about it, or the search

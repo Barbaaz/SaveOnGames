@@ -160,8 +160,8 @@
     <!-- Favourites that came back in stock (filled by loadRestockAlerts) -->
     <div id="alerts"></div>
 
-    <!-- What's on screen (the section, or the search) and the platform: main platforms as chips,
-         the older ones in "Outras"; #consoleFilter holds the choice for the page's script -->
+    <!-- What's on screen (the section, or the search) and the platforms, several at once: main platforms
+         as chips, the older ones in "Outras" (a chosen one becomes a chip); index.js renderPlatformPicker -->
     <div class="section-head">
         <div class="min-w-0">
             <h2 id="section-title" class="section-title"></h2>
@@ -170,9 +170,6 @@
         <div class="platform-picker" role="group" data-i18n-aria-label="platform">
             <div id="platform-chips" class="d-flex flex-wrap gap-2"></div>
             <select id="more-platforms" class="form-select form-select-sm chip-select d-none" data-i18n-aria-label="more_platforms"></select>
-            <select id="consoleFilter" class="d-none" aria-hidden="true" tabindex="-1">
-                <option value="" data-i18n="all_platforms"></option>
-            </select>
         </div>
     </div>
 
