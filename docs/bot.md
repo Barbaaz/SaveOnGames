@@ -26,4 +26,4 @@ From each product it keeps the name, platform, edition, price, crossed-out price
   Disallow: /
   ```
 
-- To ask for something else, such as fewer requests, a product feed instead of the pages, or different conditions, [open an issue](https://github.com/Barbaaz/SaveOnGames/issues) in this repository.
+- To ask for something else, such as fewer requests, a product feed instead of the pages, or different conditions, write to [contacto@saveongames.pt](mailto:contacto@saveongames.pt) or [open an issue](https://github.com/Barbaaz/SaveOnGames/issues) in this repository.
