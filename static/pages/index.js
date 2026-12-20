@@ -1011,7 +1011,27 @@ function renderPlatformPicker() {
         if (!code) return choose([], "");
         choose(chosenPlatforms.includes(code) ? chosenPlatforms.filter(c => c !== code) : [...chosenPlatforms, code], code);
     });
-    more.onchange = () => { if (more.value) choose([...chosenPlatforms, more.value]); };
+    // "Outras" adds the older platform picked. Arrows or letters on the closed list change it at once (Chrome on
+    // Windows): a choice made so is taken only with Enter, so reading the list with the arrows adds nothing (leaving
+    // it puts "Outras" back); a mouse pick adds at once. The list keeps the focus; once it hides (every older
+    // platform chosen), the new chip takes it
+    let byKey = false;
+    const add = keepFocus => {
+        const code = more.value;
+        byKey = false;
+        if (code) choose([...chosenPlatforms, code], keepFocus && left.length === 1 ? code : undefined);
+    };
+    more.onpointerdown = () => { byKey = false; };
+    more.onkeydown = e => {
+        if (e.key === "Enter") { e.preventDefault(); return add(true); }
+        if (e.key === "Escape") more.value = "";        // Esc: nothing picked
+        byKey = !(e.altKey || ["F4", " ", "Escape"].includes(e.key));
+    };
+    more.onchange = () => { if (!byKey) add(true); };
+    more.onblur = () => {
+        if (byKey) more.value = "";
+        byKey = false;
+    };
 }
 
 // The title over the cards: the open section and a line about it, or the search
