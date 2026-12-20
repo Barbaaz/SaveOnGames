@@ -396,16 +396,19 @@ CARD_SORTS = {
 HARDWARE_KINDS = ("console",)
 
 
-def catalog(platform=None, sort="name", page=1, per_page=48, special_only=False, q=None, store=None, genre=None,
-            tags=None, pegi=None, kind="game"):
+def catalog(platforms: list[str] | None = None, sort: str = "name", page: int = 1, per_page: int = 48,
+            special_only: bool = False, q: str | None = None, store: str | None = None, genre: str | None = None,
+            tags: list[str] | None = None, pegi: int | None = None, kind: str = "game") -> dict:
     """
     The whole catalogue: every edition with at least one offer in stock at a store or a used
     copy for sale by a user, as card groups (same shape as /search), one page at a time; each
     group has `used` ({count, price, listing_id}) when users sell it. sort: name / price_asc /
     price_desc (the lowest price, store or used).
-    Without a platform: one card per game and edition across platforms (the same name and edition
-    key; a page is per_page cards): the cheapest platform's group, its other platforms' groups in
-    `alternatives` (the card's platform chips switch between them).
+    platforms: the chosen platform codes; none = every platform. Unless exactly one is chosen: one card
+    per game and edition across the platforms (the same name and edition key; a page is per_page cards):
+    the cheapest platform's group, its other platforms' groups in `alternatives` (the card's platform
+    chips switch between them); several chosen, only theirs (user, 2026-12-20). One platform: a card
+    per edition, no `alternatives`.
     special_only: only editions above Standard (Deluxe, Collector's, Steelbook...). Keys are
     "" for Standard and "|Game Key Card" for a Standard that only differs in format.
     q: every word must be in the game's title (the search uses this).
@@ -433,7 +436,11 @@ def catalog(platform=None, sort="name", page=1, per_page=48, special_only=False,
             GROUP BY edition_id
         )
     """
-    filters, params = ["(? IS NULL OR p.code = ?)", f"g.kind IN ({placeholders(kinds)})"], [platform, platform, *kinds]
+    platforms = platforms or []
+    filters, params = [f"g.kind IN ({placeholders(kinds)})"], [*kinds]
+    if platforms:
+        filters.append(f"p.code IN ({placeholders(platforms)})")
+        params += platforms
     if special_only:
         filters.append("e.edition_key <> '' AND e.edition_key NOT LIKE '|%'")
     words, word_params = title_word_filters(q)
@@ -453,7 +460,7 @@ def catalog(platform=None, sort="name", page=1, per_page=48, special_only=False,
         JOIN game_editions e ON e.id = ed.edition_id
         JOIN games g ON g.id = e.game_id
         JOIN platforms p ON p.id = g.platform_id"""
-    by_game = not platform
+    by_game = len(platforms) != 1
     if by_game:
         total = fetch_one(
             f"""{in_stock_editions}

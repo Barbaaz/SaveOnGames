@@ -48,10 +48,32 @@ def test_a_game_on_several_platforms_is_one_card(catalogue):
 
 
 def test_with_a_platform_each_platform_is_its_own_card(catalogue):
-    page = game_service.catalog(platform="PS5")
+    page = game_service.catalog(platforms=["PS5"])
     assert page["total"] == 3
     assert sorted(g["name"] for g in page["groups"]) == ["Big Saver", "Shared Game", "Solo Game"]
     assert all("alternatives" not in g for g in page["groups"])
+
+
+def test_with_several_platforms_one_card_per_game_on_those_only(catalogue):
+    """User, 2026-12-20: several platforms at once, one card per game with only the chosen ones."""
+    cards = lambda platforms: {g["name"]: g for g in game_service.catalog(platforms=platforms)["groups"]}
+    shared = cards(["PS5", "Switch"])["Shared Game"]
+    assert (shared["console"], [a["console"] for a in shared["alternatives"]]) == ("Switch", ["PS5"])
+    assert game_service.catalog(platforms=["PS5", "Switch"])["total"] == 3
+    shared = cards(["PS5", "PC"])["Shared Game"]
+    assert (shared["console"], shared["alternatives"]) == ("PS5", [])
+    assert game_service.catalog(platforms=["Switch", "PC"])["total"] == 1
+
+
+def test_the_catalogue_reads_a_list_of_platforms(catalogue, web_client):
+    get = lambda query: web_client.get(f"/api/games/catalog?{query}")
+    assert get("platform=PS5,Switch").get_json()["total"] == 3
+    one = get("platform=PS5").get_json()                                   # old links, the home page
+    assert one["total"] == 3 and all("alternatives" not in g for g in one["groups"])
+    assert all("alternatives" not in g for g in get("platform=Switch,,Switch ").get_json()["groups"])
+    assert get("platform=PS5,Nope").get_json()["total"] == 3
+    too_many = get("platform=" + ",".join(f"X{i}" for i in range(25)) + ",PS5")
+    assert too_many.status_code == 200 and too_many.get_json()["total"] == 0   # PS5 is the 26th
 
 
 def test_one_deal_per_game_most_money_saved_first(catalogue):

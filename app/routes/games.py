@@ -1,6 +1,6 @@
 from flask import Blueprint, abort, jsonify, request
 
-from app.routes.params import choice_arg, int_arg, page_args, text_arg
+from app.routes.params import choice_arg, int_arg, page_args, platforms_arg, text_arg
 from app.services import collection_service, game_service
 
 bp = Blueprint("games", __name__, url_prefix="/api/games")
@@ -26,7 +26,8 @@ def suggest():
 @bp.get("/catalog")
 def catalog():
     """
-    /api/games/catalog?platform=PS5&sort=name|price_asc|price_desc&page=1&per_page=48&editions=special&q=zelda&store=cstech&genre=rpg
+    /api/games/catalog?platform=PS5,Switch&sort=name|price_asc|price_desc&page=1&per_page=48&editions=special&q=zelda&store=cstech&genre=rpg
+    platform: one code or several, comma-separated (params.platforms_arg)
     editions=special: only editions above Standard (Deluxe, Collector's...)
     q: search words (all of them in the title); store: only editions that store has in stock;
     genre: only games in that category (/api/genres); tags=coop,horror: only games with all of
@@ -38,7 +39,7 @@ def catalog():
     per_page = int_arg("per_page", 48, minimum=1, maximum=100)
     special_only = request.args.get("editions") == "special"
     return jsonify(game_service.catalog(
-        text_arg("platform"), sort, page, per_page, special_only, q=text_arg("q"), store=text_arg("store"),
+        platforms_arg(), sort, page, per_page, special_only, q=text_arg("q"), store=text_arg("store"),
         genre=text_arg("genre"),
         tags=[t for t in (text_arg("tags") or "").split(",") if t][:5],
         pegi=int_arg("pegi", None),
