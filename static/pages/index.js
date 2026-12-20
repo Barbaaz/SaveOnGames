@@ -77,11 +77,16 @@ function sortedOffers(group) {
     return [...(group.offers || [])].sort((a, b) => (b.in_stock - a.in_stock) || (a.price - b.price));
 }
 
-// A platform chip's price (user, 2026-12-20: compare a game's versions without pressing each chip): the price
-// the card shows large when that chip is on, its best store offer; else its cheapest used copy (the catalogue's
-// `used`, the Usados tab's listings, cheapest first); null when there is none
+// A platform chip's price (user, 2026-12-20: compare a game's versions without pressing each chip), as
+// {price, used}: the price the card shows large when that chip is on, its best store offer; else its cheapest
+// used copy (the catalogue's `used`); null when there is none. `used` marks a second-hand price, so it isn't
+// compared as a new one; on the Usados tab (its listings, cheapest first) every copy is used, so none is marked
 function chipPrice(group) {
-    return sortedOffers(group)[0]?.price ?? group.used?.price ?? group.listings?.[0]?.price ?? null;
+    const best = sortedOffers(group)[0];
+    if (best) return { price: best.price, used: best.condition === "used" };
+    if (group.used) return { price: group.used.price, used: true };
+    if (group.listings?.length) return { price: group.listings[0].price, used: false };
+    return null;
 }
 
 function platformLine(group) {
@@ -94,7 +99,7 @@ function platformLine(group) {
     const chips = all.map((g, i) => {
         const on = g.edition_id === group.edition_id;
         const price = chipPrice(g);
-        const amount = price === null ? "" : eur.format(price);
+        const amount = !price ? "" : price.used ? t("chip_used_price", { price: eur.format(price.price) }) : eur.format(price.price);
         return `<button type="button" class="btn btn-sm platform-chip ${on ? "btn-primary" : "btn-secondary"}" data-platform-index="${i}"
             aria-pressed="${on}" title="${esc(amount ? `${g.platform_name} · ${amount}` : g.platform_name)}">${
             esc(PLATFORM_SHORT[g.console] || g.platform_name)}${amount ? ` <span class="chip-price">${esc(amount)}</span>` : ""}</button>`;

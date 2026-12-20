@@ -57,6 +57,7 @@ const STRINGS = {
         empty_special: "Sem edições especiais em stock para esta plataforma.",
         empty_platform: "Nada para esta plataforma.",
         empty_platforms: "Nada para estas plataformas.",
+        chip_used_price: "{price} usado",
         vs_other_stores: "−{saving}",
         vs_other_stores_hint: "{percent}% mais barato do que a loja seguinte",
 
@@ -1044,6 +1045,7 @@ const STRINGS = {
         empty_special: "No special editions in stock for this platform.",
         empty_platform: "Nothing for this platform.",
         empty_platforms: "Nothing for these platforms.",
+        chip_used_price: "{price} used",
         vs_other_stores: "−{saving}",
         vs_other_stores_hint: "{percent}% cheaper than the next store",
 
